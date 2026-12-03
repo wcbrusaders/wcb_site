@@ -3,11 +3,12 @@
 // board (the results scanner never writes it — see results-scan/scan.ts), so a non-null
 // result is a confirmed one; unconfirmed ResultFindings are never read here.
 //
-// PUBLIC DATA: everything returned is safe for logged-out visitors — brewer names are
-// already reduced to "Firstname L.", and no ids/emails leave this module.
+// PUBLIC DATA: everything returned is safe for logged-out visitors. Brewer names are
+// omitted entirely while PUBLIC_SHOW_BREWER_NAMES is off (they aren't even read from the
+// DB); if it's turned on they're reduced to "Firstname L.". No ids/emails leave this module.
 import { prisma } from '@/lib/db'
 import { compTitle, isMedal } from '@/lib/comp-format'
-import { publicName } from '@/lib/public-name'
+import { PUBLIC_SHOW_BREWER_NAMES, publicName } from '@/lib/public-name'
 
 type Db = typeof prisma
 
@@ -23,7 +24,8 @@ export type TrophyEntryRow = {
   comp: { id: string; name: string; shippingDeadline: Date | string; resultsDate: Date | string | null }
 }
 
-export type RecentWin = { result: string; beerName: string; compTitle: string; brewer: string }
+/** `brewer` is present only when public brewer names are enabled. */
+export type RecentWin = { result: string; beerName: string; compTitle: string; brewer?: string }
 
 export type TrophyCase = {
   /** The season the headline stats describe. */
@@ -61,7 +63,12 @@ function statsFor(rows: TrophyEntryRow[], year: number) {
  * (BOS/gold/silver/bronze — HM/advanced aren't medals). Early in a year with no medals yet,
  * the headline falls back to last year so the homepage never leads with "0 medals".
  */
-export function buildTrophyCase(rows: TrophyEntryRow[], now: Date = new Date()): TrophyCase {
+export function buildTrophyCase(
+  rows: TrophyEntryRow[],
+  now: Date = new Date(),
+  opts: { showBrewerNames?: boolean } = {},
+): TrophyCase {
+  const showNames = opts.showBrewerNames ?? PUBLIC_SHOW_BREWER_NAMES
   const thisYear = clubYear(now)
   let stats = statsFor(rows, thisYear)
   if (stats.medals === 0) {
@@ -76,7 +83,7 @@ export function buildTrophyCase(rows: TrophyEntryRow[], now: Date = new Date()):
       result: r.result as string,
       beerName: r.beerName.trim(),
       compTitle: compTitle(r.comp.name, r.comp.shippingDeadline),
-      brewer: publicName(r.memberName),
+      ...(showNames ? { brewer: publicName(r.memberName) } : {}),
     }))
   return { ...stats, recentWins }
 }
@@ -89,9 +96,12 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
 }
 
 /** Fail-soft read for the homepage: null on any DB error or a slow DB (never throws). */
-export async function getTrophyCase(deps: { db?: Db; now?: Date; timeoutMs?: number } = {}): Promise<TrophyCase | null> {
+export async function getTrophyCase(
+  deps: { db?: Db; now?: Date; timeoutMs?: number; showBrewerNames?: boolean } = {},
+): Promise<TrophyCase | null> {
   const db = deps.db ?? prisma
   const now = deps.now ?? new Date()
+  const showNames = deps.showBrewerNames ?? PUBLIC_SHOW_BREWER_NAMES
   try {
     // Last year onward covers the headline (incl. its January fallback) + the recent strip.
     const since = new Date(Date.UTC(clubYear(now) - 1, 0, 1))
@@ -103,8 +113,9 @@ export async function getTrophyCase(deps: { db?: Db; now?: Date; timeoutMs?: num
           competition: { select: { id: true, name: true, shippingDeadline: true, resultsDate: true } },
         },
       })
-      // CompEntry has no member relation; look up names only for medal winners.
-      const ids = [...new Set(rows.filter((r) => isMedal(r.result)).map((r) => r.memberId))]
+      // CompEntry has no member relation; look up names only for medal winners, and only
+      // when public names are enabled (otherwise names never leave the DB).
+      const ids = showNames ? [...new Set(rows.filter((r) => isMedal(r.result)).map((r) => r.memberId))] : []
       const members = ids.length ? await db.member.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }) : []
       const names = new Map(members.map((m) => [m.id, m.name]))
       return rows.map((r): TrophyEntryRow => ({
@@ -112,7 +123,7 @@ export async function getTrophyCase(deps: { db?: Db; now?: Date; timeoutMs?: num
         memberName: names.get(r.memberId) ?? null, comp: r.competition,
       }))
     }
-    return buildTrophyCase(await withTimeout(read(), deps.timeoutMs ?? DB_TIMEOUT_MS), now)
+    return buildTrophyCase(await withTimeout(read(), deps.timeoutMs ?? DB_TIMEOUT_MS), now, { showBrewerNames: showNames })
   } catch {
     return null
   }

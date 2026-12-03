@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   parseCsv, rankByPoints, clubStanding, individualStandings, getShaStandings, shaCsvUrl,
-  SHA_TABS, SHA_REVALIDATE_S, rankLabel, shaTitle, shaClubLine,
+  SHA_TABS, SHA_REVALIDATE_S, SHA_HTMLVIEW_URL, rankLabel, shaTitle, shaClubLine, parseShaSeason, getShaSeason,
 } from './sha-standings'
 
 // Sanitized fixtures: same shape as the real SHA sheet tabs, all names fake.
@@ -84,22 +84,35 @@ describe('individualStandings', () => {
 describe('getShaStandings', () => {
   const ok = (body: string) => new Response(body, { status: 200 })
   const byGid = (url: string) => Number(new URL(url).searchParams.get('gid'))
+  const HTMLVIEW = '<!DOCTYPE html><html><head><title>SHA2026_Scores - Google Drive</title></head><body>…</body></html>'
   const sheet = (url: string) =>
-    byGid(url) === SHA_TABS.clubScore ? CLUB : byGid(url) === SHA_TABS.beerScore ? BEER : MEAD
+    url === SHA_HTMLVIEW_URL ? HTMLVIEW
+      : byGid(url) === SHA_TABS.clubScore ? CLUB : byGid(url) === SHA_TABS.beerScore ? BEER : MEAD
 
-  it('fetches the three score tabs as CSV with a 6h revalidate + timeout', async () => {
+  it('fetches the three score tabs + the sheet title, all with a 6h revalidate + timeout', async () => {
     const fetch = vi.fn(async (url: string, init?: unknown) => { void init; return ok(sheet(url)) })
     const s = await getShaStandings({ fetch })
     expect(s?.club.rank).toBe(6)
     expect(s?.brewer?.members[0].points).toBe(10)
     expect(s?.meadCider?.members[0].rank).toBe(2)
-    expect(s?.season).toBeNull()
-    expect(fetch).toHaveBeenCalledTimes(3)
+    expect(s?.season).toBe(2026)
+    expect(fetch).toHaveBeenCalledTimes(4)
     const urls = fetch.mock.calls.map((c) => c[0]).sort()
-    expect(urls).toEqual([SHA_TABS.clubScore, SHA_TABS.beerScore, SHA_TABS.meadCiderScore].map(shaCsvUrl).sort())
-    const init = fetch.mock.calls[0][1] as { next: { revalidate: number }; signal: AbortSignal }
-    expect(init.next.revalidate).toBe(SHA_REVALIDATE_S)
-    expect(init.signal).toBeInstanceOf(AbortSignal)
+    expect(urls).toEqual([...[SHA_TABS.clubScore, SHA_TABS.beerScore, SHA_TABS.meadCiderScore].map(shaCsvUrl), SHA_HTMLVIEW_URL].sort())
+    for (const call of fetch.mock.calls) {
+      const init = call[1] as { next: { revalidate: number }; signal: AbortSignal }
+      expect(init.next.revalidate).toBe(SHA_REVALIDATE_S)
+      expect(init.signal).toBeInstanceOf(AbortSignal)
+    }
+  })
+  it('still returns standings (season null) when the title fetch fails or is unparseable', async () => {
+    const failTitle = async (url: string) => {
+      if (url === SHA_HTMLVIEW_URL) throw new Error('down')
+      return ok(sheet(url))
+    }
+    expect(await getShaStandings({ fetch: failTitle })).toMatchObject({ season: null, club: { rank: 6 } })
+    const oddTitle = async (url: string) => ok(url === SHA_HTMLVIEW_URL ? '<title>Scores - Google Drive</title>' : sheet(url))
+    expect((await getShaStandings({ fetch: oddTitle }))?.season).toBeNull()
   })
   it('is fail-soft: network error, HTTP error, HTML sign-in page, missing club -> null', async () => {
     expect(await getShaStandings({ fetch: async () => { throw new Error('down') } })).toBeNull()
@@ -108,6 +121,23 @@ describe('getShaStandings', () => {
     expect(await getShaStandings({
       fetch: async (url: string) => ok(byGid(url) === SHA_TABS.clubScore ? 'Club Name,sum Points\nA,1\n' : BEER),
     })).toBeNull()
+  })
+})
+
+describe('parseShaSeason / getShaSeason', () => {
+  it('reads the year from the sheet title', () => {
+    expect(parseShaSeason('<html><head><title>SHA2026_Scores - Google Drive</title></head></html>')).toBe(2026)
+    expect(parseShaSeason('<TITLE lang="en">sha2027_scores - Google Drive</TITLE>')).toBe(2027)
+  })
+  it('only trusts the <title>, and rejects junk', () => {
+    expect(parseShaSeason('<title>Google Drive</title><p>SHA2024_Scores</p>')).toBeNull()
+    expect(parseShaSeason('<title>SHA1066_Scores</title>')).toBeNull()
+    expect(parseShaSeason('')).toBeNull()
+  })
+  it('getShaSeason is fail-soft', async () => {
+    expect(await getShaSeason({ fetch: async () => { throw new Error('down') } })).toBeNull()
+    expect(await getShaSeason({ fetch: async () => new Response('x', { status: 404 }) })).toBeNull()
+    expect(await getShaSeason({ fetch: async () => new Response('<title>SHA2026_Scores - Google Drive</title>') })).toBe(2026)
   })
 })
 

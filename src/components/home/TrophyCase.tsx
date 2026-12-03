@@ -1,12 +1,15 @@
 // Public homepage trophy case: this year's medal stats, the latest wins, curated club
 // honors and a one-line SHA circuit standing. Server component, no hooks.
 //
+// PUBLIC PAGE: no brewer names — recent wins come without them and accoladeCredit() drops
+// the brewer, both governed by PUBLIC_SHOW_BREWER_NAMES in src/lib/public-name.ts.
+//
 // Every data block is optional: `trophy` / `sha` are null when the DB or the SHA sheet is
 // unavailable, and the curated honors (constants) always render on their own.
 import { StatTile, medalInfo } from "@/components/ui";
 import { AwardBadge } from "@/components/home/HomeVisuals";
 import { HomeIcon } from "@/components/home/HomeIcon";
-import { accoladeCredit, accoladeDetail, type ClubAccolade } from "@/lib/club-accolades";
+import { accoladeCredit, accoladeDetail, accoladeTitle, type ClubAccolade } from "@/lib/club-accolades";
 import { trophyHeadline, type TrophyCase as TrophyData } from "@/lib/trophy-case";
 import { SHA_STANDINGS_URL, shaClubLine, type ClubStanding } from "@/lib/sha-standings";
 
@@ -16,7 +19,7 @@ export function TrophyCase({ trophy, accolades, shaClub, shaLabel }: {
   trophy: TrophyData | null;
   accolades: readonly ClubAccolade[];
   shaClub: ClubStanding | null;
-  /** "SHA standings" (no year unless the sheet's season is confirmed). */
+  /** "SHA 2026 standings" (no year if the sheet title couldn't be read). */
   shaLabel: string;
 }) {
   const hasStats = !!trophy && (trophy.medals > 0 || trophy.compsEntered > 0);
@@ -53,7 +56,8 @@ export function TrophyCase({ trophy, accolades, shaClub, shaLabel }: {
                     <div className="min-w-0">
                       <p className="text-[11px] font-semibold uppercase tracking-wide text-foreground/60">{m?.label ?? "Medal"}</p>
                       <p className="font-semibold leading-snug break-words">{w.beerName}</p>
-                      <p className="text-xs text-foreground/55 mt-0.5 break-words">{w.compTitle} · {w.brewer}</p>
+                      {/* No brewer name on the public page unless PUBLIC_SHOW_BREWER_NAMES (lib/public-name.ts). */}
+                      <p className="text-xs text-foreground/55 mt-0.5 break-words">{w.brewer ? `${w.compTitle} · ${w.brewer}` : w.compTitle}</p>
                     </div>
                   </li>
                 );
@@ -67,7 +71,7 @@ export function TrophyCase({ trophy, accolades, shaClub, shaLabel }: {
           <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {accolades.map((a) => (
               <li key={a.id}>
-                <AwardBadge icon={a.icon} title={a.title} detail={accoladeDetail(a)} credit={accoladeCredit(a) || undefined} />
+                <AwardBadge icon={a.icon} title={accoladeTitle(a)} detail={accoladeDetail(a)} credit={accoladeCredit(a) || undefined} />
               </li>
             ))}
           </ul>

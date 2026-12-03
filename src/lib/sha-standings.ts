@@ -7,8 +7,13 @@
 //   Mead Cider Score  "sum Points,First Name,Last Name,Club Name,<comp>…"     (one row per maker)
 // Header names drift between tabs, so columns are found by pattern, not position.
 //
-// YEAR: the sheet is titled "SHA2024_Scores" and the SHA site gives no season, so the year
-// can't be confirmed — the UI says "SHA standings" with no year until SHA_SEASON is set.
+// SEASON: derived from the sheet's own title ("SHA2026_Scores"), read from the htmlview
+// page's <title> and cached like the CSVs. The "SHA2024_Scores" caption on SHA's website is
+// a stale embed label — don't trust it. If the title can't be parsed, the UI shows
+// "SHA standings" with no year (the standings themselves still render).
+//
+// NEW SEASON / NEW SHEET: the sheet id lives in SHA_SHEET_ID below (tab gids in SHA_TABS).
+// If SHA starts a fresh sheet for a new year, update both here.
 //
 // Fail-soft: getShaStandings() returns null on ANY error (network, timeout, unexpected
 // shape). Server-only (fetch with Next's data cache).
@@ -25,8 +30,6 @@ export const SHA_TABS = {
   clubLookup: 1504254913,
 } as const
 export const SHA_STANDINGS_URL = 'https://www.southeasternhomebrewersassociation.com/circuit-standings'
-/** Set to the season (e.g. 2026) once the sheet is confirmed current; null = show no year. */
-export const SHA_SEASON: number | null = null
 export const SHA_REVALIDATE_S = 21_600 // 6h
 const FETCH_TIMEOUT_MS = 6_000
 const OUR_CLUB = /brusader/i
@@ -34,6 +37,8 @@ const TOP_MEMBERS = 3
 
 export const shaCsvUrl = (gid: number) =>
   `https://docs.google.com/spreadsheets/d/${SHA_SHEET_ID}/export?format=csv&gid=${gid}`
+/** Public HTML view of the sheet; its <title> is "SHA2026_Scores - Google Drive". */
+export const SHA_HTMLVIEW_URL = `https://docs.google.com/spreadsheets/d/${SHA_SHEET_ID}/htmlview`
 
 // ── CSV ─────────────────────────────────────────────────────────────────────────
 
@@ -166,12 +171,14 @@ export type ShaStandings = {
 
 type FetchFn = (url: string, init?: RequestInit & { next?: { revalidate?: number } }) => Promise<Response>
 
+const fetchInit = (accept: string) => ({
+  next: { revalidate: SHA_REVALIDATE_S },
+  signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+  headers: { accept },
+})
+
 async function fetchTab(gid: number, fetchFn: FetchFn): Promise<string> {
-  const res = await fetchFn(shaCsvUrl(gid), {
-    next: { revalidate: SHA_REVALIDATE_S },
-    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    headers: { accept: 'text/csv' },
-  })
+  const res = await fetchFn(shaCsvUrl(gid), fetchInit('text/csv'))
   if (!res.ok) throw new Error(`sha_http_${res.status}`)
   const text = await res.text()
   // A private/moved sheet answers 200 with an HTML sign-in page — never parse that.
@@ -179,18 +186,39 @@ async function fetchTab(gid: number, fetchFn: FetchFn): Promise<string> {
   return text
 }
 
-/** Club + individual standings, or null on any failure. Never throws. */
+/** Season from the sheet page's <title> ("SHA2026_Scores - Google Drive" → 2026), else null. */
+export function parseShaSeason(html: string): number | null {
+  const title = /<title[^>]*>([^<]*)<\/title>/i.exec(html)?.[1] ?? ''
+  const m = /SHA\s*(\d{4})_Scores/i.exec(title)
+  if (!m) return null
+  const year = Number(m[1])
+  return year >= 2000 && year <= 2100 ? year : null
+}
+
+/** The sheet's season (cached 6h like the CSVs), or null on any failure. Never throws. */
+export async function getShaSeason(deps: { fetch?: FetchFn } = {}): Promise<number | null> {
+  const fetchFn = deps.fetch ?? (fetch as FetchFn)
+  try {
+    const res = await fetchFn(SHA_HTMLVIEW_URL, fetchInit('text/html'))
+    return res.ok ? parseShaSeason(await res.text()) : null
+  } catch {
+    return null
+  }
+}
+
+/** Club + individual standings, or null on any failure. Never throws. A missing season alone isn't a failure. */
 export async function getShaStandings(deps: { fetch?: FetchFn } = {}): Promise<ShaStandings | null> {
   const fetchFn = deps.fetch ?? (fetch as FetchFn)
   try {
-    const [clubCsv, beerCsv, meadCsv] = await Promise.all([
+    const [clubCsv, beerCsv, meadCsv, season] = await Promise.all([
       fetchTab(SHA_TABS.clubScore, fetchFn),
       fetchTab(SHA_TABS.beerScore, fetchFn),
       fetchTab(SHA_TABS.meadCiderScore, fetchFn),
+      getShaSeason({ fetch: fetchFn }),
     ])
     const club = clubStanding(clubCsv)
     if (!club) return null
-    return { season: SHA_SEASON, club, brewer: individualStandings(beerCsv), meadCider: individualStandings(meadCsv) }
+    return { season, club, brewer: individualStandings(beerCsv), meadCider: individualStandings(meadCsv) }
   } catch {
     return null
   }
