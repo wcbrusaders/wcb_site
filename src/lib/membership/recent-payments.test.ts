@@ -20,6 +20,10 @@ describe('buildRecentPayments', () => {
     ], [], NOW)
     expect(r.entries.map((e) => [e.names.join(' & '), e.kind])).toEqual([['New Person', 'New'], ['Old Timer', 'Renewed']])
   })
+  it('skips records no longer on the roster at all (membershipState "former", e.g. a replaced placeholder)', () => {
+    const r = buildRecentPayments([m({}), m({ name: '[Partner of Jane Doe - UPDATE]', emailAddress: 'needs update', membershipState: 'former' })], [], NOW)
+    expect(r.entries.map((e) => e.names[0])).toEqual(['Jane Doe'])
+  })
   it('groups a Dual pair (linked by Partner Email) into one entry', () => {
     const r = buildRecentPayments([
       m({ name: 'Keith I', tier: 'Couple', emailAddress: 'k@x.com', partnerEmail: 'a@x.com', paymentDate: day('2026-08-29'), joinDate: day('2026-08-29') }),

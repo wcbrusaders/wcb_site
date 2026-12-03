@@ -114,7 +114,10 @@ export function mapSheetRow(headers: string[], row: string[], opts: MapSheetRowO
     isBoard: truthy(cell(headers, row, 'Board Member')),
     role: cell(headers, row, 'Role') || null,
     partnerEmail: p ? normalizeEmail(p) : null,
-    altEmails: collectAltEmails(email ? normalizeEmail(email) : null, [g, p, cell(headers, row, 'Payment Emails')]),
+    // This person's OTHER addresses (Google Email, Payment Emails) — never Partner Email: that's a
+    // different person, and treating it as an alias let a new Dual partner's row take over the other
+    // partner's member record during sync (Keith/Alan, Dec 2026).
+    altEmails: collectAltEmails(email ? normalizeEmail(email) : null, [g, cell(headers, row, 'Payment Emails')]),
     expires: parseDate(exp),
     joinDate: parseDate(cell(headers, row, 'Join Date')),
     paymentDate: parseDate(cell(headers, row, 'Payment Date')),

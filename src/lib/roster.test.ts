@@ -64,9 +64,9 @@ describe('mapSheetRow altEmails', () => {
     const m = mapSheetRow(ALT_HEADERS, ['P','p@x.com','','','a@x.com; b@x.com'])!
     expect([...m.altEmails].sort()).toEqual(['a@x.com', 'b@x.com'])
   })
-  it('includes google and partner emails, excluding primary', () => {
+  it('includes google emails but NEVER the partner email (that is another person)', () => {
     const m = mapSheetRow(ALT_HEADERS, ['P','p@x.com','G@x.com','Q@x.com','p@x.com'])!
-    expect([...m.altEmails].sort()).toEqual(['g@x.com', 'q@x.com'])
+    expect([...m.altEmails].sort()).toEqual(['g@x.com'])
   })
   it('is empty when no aliases', () => {
     expect(mapSheetRow(ALT_HEADERS, ['P','p@x.com','','',''])!.altEmails).toEqual([])
@@ -448,6 +448,8 @@ describe('syncRoster email association', () => {
     isBoard: false, role: null, partnerEmail: null, altEmails: [], expires: null, joinDate: null,
     paymentDate: null, referredBy: null, membershipState: 'active', ...over,
   })
+  const mapSheetRowAlt = (email: string, partner: string) =>
+    ({ altEmails: mapSheetRow(['Name', 'Email Address', 'Partner Email'], ['x', email, partner])!.altEmails })
   const run = (db: any, rows: any[]) => syncRoster({ fetchAll: async () => rows, db, fetchGroupMembers: async () => new Set() })
 
   it('(a) primary match updates in place, no new row', async () => {
@@ -486,6 +488,19 @@ describe('syncRoster email association', () => {
     expect(warn).toHaveBeenCalled()
     expect(rows.map((r) => r.emailAddress).sort()).toEqual(['p@x.com', 'x@x.com', 'y@x.com'])
     warn.mockRestore()
+  })
+
+  it('(f) a new Dual partner row never takes over the other partner record (Keith/Alan, Dec 2026)', async () => {
+    const rows: any[] = [{ id: 'keith', emailAddress: 'keith@x.com', googleEmail: 'keith@x.com', name: 'Keith', current: true, membershipState: 'active' }]
+    await run(mutableDb(rows), [
+      rec({ emailAddress: 'keith@x.com', googleEmail: 'keith@x.com', name: 'Keith', partnerEmail: 'alan@x.com' }),
+      // Alan's row has no DB record yet; its Partner Email points at Keith.
+      rec({ emailAddress: 'alan@x.com', name: 'Alan', partnerEmail: 'keith@x.com', ...mapSheetRowAlt('alan@x.com', 'keith@x.com') }),
+    ])
+    const keith = rows.find((r) => r.id === 'keith')
+    expect(keith).toMatchObject({ emailAddress: 'keith@x.com', name: 'Keith', current: true })
+    expect(rows.find((r) => r.emailAddress === 'alan@x.com')).toMatchObject({ name: 'Alan' })
+    expect(rows).toHaveLength(2)
   })
 
   it('(e) alias-only: member whose googleEmail was seen is not swept', async () => {
