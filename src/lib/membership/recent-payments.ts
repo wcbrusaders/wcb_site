@@ -82,7 +82,7 @@ export function buildRecentPayments(
   const windowDays = opts.windowDays ?? 120
   const since = now.getTime() - windowDays * DAY
   const recent = members
-    .filter((m) => m.paymentDate && m.paymentDate.getTime() >= since)
+    .filter((m) => m.paymentDate && m.paymentDate.getTime() >= since && m.membershipState !== 'former') // 'former' = gone from the roster
     .sort((a, b) => +b.paymentDate! - +a.paymentDate!)
 
   const used = new Set<RosterPayer>()
