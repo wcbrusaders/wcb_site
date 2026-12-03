@@ -30,6 +30,51 @@ function fmtDate(d: Date): string {
   return `${d.getUTCMonth() + 1}/${d.getUTCDate()}/${d.getUTCFullYear()}`
 }
 
+// ── Dual (Couple) partner rows ──────────────────────────────────────────────────────────────────
+// A Dual membership is two people on two roster rows. They're linked by either row's Partner Email
+// pointing at the other's own address, or (before the board fills it in) by the
+// "[Partner of <Name> - UPDATE]" placeholder that a new Couple signup appends.
+const realEmails = (list?: string[]) => new Set((list ?? []).map((e) => normalizeEmail(e)).filter((e) => e.includes('@')))
+const overlaps = (a: Set<string>, b: Set<string>) => [...a].some((e) => b.has(e))
+const lc = (s: string | null | undefined) => (s ?? '').trim().toLowerCase()
+
+/** Same person by identity (name + an own email) — NOT by row: row numbers shift when rows move. */
+function isSamePerson(a: MatchMember, b: MatchMember): boolean {
+  return lc(a.name) !== '' && lc(a.name) === lc(b.name) && overlaps(realEmails(a.ownEmails), realEmails(b.ownEmails))
+}
+
+export function isPartnerOf(payer: MatchMember, row: MatchMember): boolean {
+  if (isSamePerson(payer, row)) return false
+  const payerOwn = realEmails(payer.ownEmails), rowOwn = realEmails(row.ownEmails)
+  if (overlaps(realEmails(row.partnerEmails), payerOwn)) return true
+  if (overlaps(realEmails(payer.partnerEmails), rowOwn)) return true
+  return lc(payer.name) !== '' && lc(row.name).startsWith(`[partner of ${lc(payer.name)}`)
+}
+
+/** Couple renewal: give the partner's row the same new expiry (moving it back from Lapsed if needed).
+ *  Re-reads the roster first — moving the payer's row shifts row numbers on the tab it left. If no
+ *  partner row exists yet, append a placeholder so the Dual counts as two members. */
+async function extendPartner(payer: MatchMember, payerRow: number, ipn: Ipn, deps: ProcessDeps, expires: string, paymentDate: string) {
+  // The payer now lives on the current tab at payerRow; never pick that row as their own partner.
+  const fresh = (await deps.readMembers()).filter((m) => !(m.tab === 'current' && m.rowNumber === payerRow))
+  const partner = fresh.find((m) => m.tab === 'current' && isPartnerOf(payer, m)) ?? fresh.find((m) => isPartnerOf(payer, m))
+  const updates = { Tier: 'Couple', Expires: expires, 'Payment Date': paymentDate, Current: 'Yes', 'Last Reminder Sent': '', 'Reminder Count': '0' }
+  if (partner) {
+    const row = partner.tab === 'lapsed' ? await deps.moveRow('lapsed', partner.rowNumber, 'current') : partner.rowNumber
+    await deps.writeCells('current', row, updates)
+    return
+  }
+  const payerName = payer.name?.trim() || `${ipn.firstName} ${ipn.lastName}`.trim()
+  await deps.appendNew({
+    Name: `[Partner of ${payerName} - UPDATE]`,
+    Tier: 'Couple',
+    'Email Address': ipn.noteEmails.length === 1 ? ipn.noteEmails[0] : 'NEEDS UPDATE',
+    'Payment Date': paymentDate,
+    Expires: expires,
+    Current: 'Yes',
+  })
+}
+
 export async function processPayment(ipn: Ipn, deps: ProcessDeps): Promise<{ outcome: Outcome }> {
   if (await deps.alreadyProcessed(ipn.txnId)) {
     return { outcome: 'duplicate' }
@@ -82,6 +127,7 @@ export async function processPayment(ipn: Ipn, deps: ProcessDeps): Promise<{ out
         'Reminder Count': '0',
         ...aliasWrite,
       })
+      if (tier === 'Couple') await extendPartner(member, newRow, ipn, deps, expires, paymentDate)
       const { subject, html } = renderRenewal({ firstName: ipn.firstName, tier, expiration: expires, daysCredited })
       await deps.sendEmail(ipn.email, subject, html)
       return { outcome: 'reactivated' }
@@ -96,6 +142,7 @@ export async function processPayment(ipn: Ipn, deps: ProcessDeps): Promise<{ out
       'Reminder Count': '0',
       ...aliasWrite,
     })
+    if (tier === 'Couple') await extendPartner(member, member.rowNumber, ipn, deps, expires, paymentDate)
     const { subject, html } = renderRenewal({ firstName: ipn.firstName, tier, expiration: expires, daysCredited })
     await deps.sendEmail(ipn.email, subject, html)
     return { outcome: 'renewed' }

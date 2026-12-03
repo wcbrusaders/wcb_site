@@ -221,3 +221,67 @@ describe('processPayment idempotency: markProcessed is called BEFORE the first m
     expect(callOrder).toEqual([])
   })
 })
+
+// Dual (Couple) memberships are TWO people = two roster rows. A renewal payment matches ONE row (whoever
+// paid); the partner's row must get the same new Expires, or it silently lapses a year early.
+describe('processPayment: Dual renewal extends the partner row too', () => {
+  const now = new Date('2026-09-08T00:00:00Z')
+  const coupleIpn: Ipn = { ...baseIpn, txnId: 'C1', email: 'kate@x.com', firstName: 'Kate', lastName: 'Kay', amount: 65 }
+  type M = import('./match').MatchMember
+  const kate: M = { rowNumber: 25, tab: 'current', name: 'Kate Kay', emails: ['kate@x.com'], ownEmails: ['kate@x.com'], partnerEmails: [], tier: 'Couple', expires: '9/1/2026' }
+  const tom: M = { rowNumber: 26, tab: 'current', name: 'Tom Kay', emails: ['tom@x.com', 'kate@x.com'], ownEmails: ['tom@x.com'], partnerEmails: ['kate@x.com'], tier: 'Couple', expires: '9/1/2026' }
+  const other: M = { rowNumber: 27, tab: 'current', name: 'Zed Zee', emails: ['zed@x.com'], ownEmails: ['zed@x.com'], partnerEmails: [], tier: 'Single', expires: '9/1/2026' }
+  const newExp = (() => { const e = new Date(now.getTime() + 365 * 86400000); return `${e.getUTCMonth() + 1}/${e.getUTCDate()}/${e.getUTCFullYear()}` })()
+
+  it('payer row and the partner row (linked via Partner Email) both get the new Expires', async () => {
+    const d = deps({ readMembers: async () => [kate, tom, other], now })
+    const r = await processPayment(coupleIpn, d)
+    expect(r.outcome).toBe('renewed')
+    expect(d.writeCells).toHaveBeenCalledWith('current', 25, expect.objectContaining({ Expires: newExp, Tier: 'Couple' }))
+    expect(d.writeCells).toHaveBeenCalledWith('current', 26, expect.objectContaining({ Expires: newExp, Tier: 'Couple', Current: 'Yes', 'Reminder Count': '0' }))
+    expect(d.writeCells).not.toHaveBeenCalledWith('current', 27, expect.anything())
+  })
+  it('link works in either direction: partner pays, the row that lists them as Partner Email is extended', async () => {
+    const d = deps({ readMembers: async () => [tom, kate], now })
+    await processPayment({ ...coupleIpn, email: 'tom@x.com', firstName: 'Tom' }, d)
+    expect(d.writeCells).toHaveBeenCalledWith('current', 26, expect.objectContaining({ Expires: newExp }))
+    expect(d.writeCells).toHaveBeenCalledWith('current', 25, expect.objectContaining({ Expires: newExp }))
+  })
+  it('a still-unfilled "[Partner of X - UPDATE]" placeholder counts as the partner', async () => {
+    const ph: M = { rowNumber: 31, tab: 'current', name: '[Partner of Kate Kay - UPDATE]', emails: [], ownEmails: [], partnerEmails: [], tier: 'Couple', expires: '9/1/2026' }
+    const d = deps({ readMembers: async () => [kate, ph], now })
+    await processPayment(coupleIpn, d)
+    expect(d.writeCells).toHaveBeenCalledWith('current', 31, expect.objectContaining({ Expires: newExp }))
+  })
+  it('partner on the Lapsed tab is moved back to current, then extended', async () => {
+    const lapsedTom: M = { ...tom, tab: 'lapsed', rowNumber: 4 }
+    const moveRow = vi.fn(async () => 40)
+    const d = deps({ readMembers: async () => [kate, lapsedTom], moveRow, now })
+    await processPayment(coupleIpn, d)
+    expect(moveRow).toHaveBeenCalledWith('lapsed', 4, 'current')
+    expect(d.writeCells).toHaveBeenCalledWith('current', 40, expect.objectContaining({ Expires: newExp, Current: 'Yes' }))
+  })
+  it('both on Lapsed: re-reads the roster after moving the payer so the partner row number is not stale', async () => {
+    const lk: M = { ...kate, tab: 'lapsed', rowNumber: 3 }
+    const lt: M = { ...tom, tab: 'lapsed', rowNumber: 4 }
+    const shifted: M = { ...tom, tab: 'lapsed', rowNumber: 3 } // payer's row left the tab → partner shifted up
+    let reads = 0
+    const readMembers = async () => (reads++ === 0 ? [lk, lt] : [{ ...kate, rowNumber: 40 }, shifted])
+    const moveRow = vi.fn(async () => 41)
+    const d = deps({ readMembers, moveRow, now })
+    expect((await processPayment(coupleIpn, d)).outcome).toBe('reactivated')
+    expect(moveRow).toHaveBeenNthCalledWith(2, 'lapsed', 3, 'current')
+  })
+  it('Couple payment from a member with NO partner row -> appends a partner placeholder so the Dual counts as two', async () => {
+    const solo: M = { ...kate, tier: 'Single' }
+    const d = deps({ readMembers: async () => [solo], now })
+    await processPayment(coupleIpn, d)
+    expect(d.appendNew).toHaveBeenCalledWith(expect.objectContaining({ Name: '[Partner of Kate Kay - UPDATE]', Tier: 'Couple', Expires: newExp, 'Email Address': 'NEEDS UPDATE' }))
+  })
+  it('Single renewal never touches another row', async () => {
+    const d = deps({ readMembers: async () => [{ ...kate, tier: 'Single' }, tom], now })
+    await processPayment({ ...coupleIpn, amount: 40 }, d)
+    expect(d.writeCells).toHaveBeenCalledTimes(1)
+    expect(d.appendNew).not.toHaveBeenCalled()
+  })
+})

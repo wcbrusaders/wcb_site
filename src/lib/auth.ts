@@ -4,6 +4,7 @@ import { PrismaAdapter } from '@auth/prisma-adapter'
 import { prisma } from './db'
 import { isCurrentMember, normalizeEmail } from './roster'
 import { sendLoginCode } from './email'
+import { findMemberByEmail } from '@/lib/member-lookup'
 
 // Augment the session's user with member info looked up from our own `Member` table.
 // (Task 11/consumers can rely on these being typed, not `any`.)
@@ -48,11 +49,7 @@ export async function resolveSessionMember(
   deps: { db?: Pick<typeof prisma, 'member'> } = {},
 ) {
   const db = deps.db ?? prisma
-  return db.member.findFirst({
-    where: { OR: [{ emailAddress: email }, { googleEmail: email }] },
-    orderBy: [{ current: 'desc' }, { updatedAt: 'desc' }],
-    select: { id: true, tier: true, isBoard: true, current: true },
-  })
+  return findMemberByEmail(db, email, { id: true, tier: true, isBoard: true, current: true })
 }
 
 function sixDigitCode(): string {

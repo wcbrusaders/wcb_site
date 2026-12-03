@@ -16,6 +16,12 @@ export interface MatchMember {
   // — it's carried so the orchestrator can APPEND a newly-seen payer email to
   // the existing alias list without clobbering it (auto-cataloging).
   paymentEmails?: string
+  // Dual (Couple) partner linking — matching ignores these. `emails` above mixes the member's own
+  // addresses with their Partner Email column, so the renewal flow needs them split to tell "this
+  // row's person" from "the person this row points at".
+  ownEmails?: string[]       // Email Address + Google Email + Payment Emails
+  partnerEmails?: string[]   // Partner Email + Partner Google Email
+  tier?: string | null
 }
 export interface PaymentIdentity { email: string; firstName: string; lastName: string }
 export type MatchResult =

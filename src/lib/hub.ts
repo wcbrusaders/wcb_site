@@ -6,6 +6,7 @@
 
 import { prisma } from './db'
 import { normalizeEmail } from './roster'
+import { findMemberByEmail } from '@/lib/member-lookup'
 
 const DAY = 86_400_000
 /** Length of a membership year — the ring shows the fraction of this left. */
@@ -94,10 +95,7 @@ export async function partnerName(email: string | null, deps: { db?: typeof pris
   if (!email || !email.includes('@')) return null
   const db = deps.db ?? prisma
   const e = normalizeEmail(email)
-  const m = await db.member.findFirst({
-    where: { OR: [{ emailAddress: e }, { googleEmail: e }] },
-    select: { name: true },
-  })
+  const m = await findMemberByEmail(db, e, { name: true })
   return m?.name ?? null
 }
 
