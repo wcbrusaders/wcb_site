@@ -3,7 +3,7 @@ import { planWhalepods, formatPlan, WHALEPOD_SIZES } from './whalepods'
 
 const sizes = (n: number) => planWhalepods(n).boxes.flatMap((b) => Array(b.count).fill(b.size)).sort((a, b) => b - a)
 
-describe('planWhalepods — fewest boxes, unless one fewer box wastes > EXTRA_BOX_WORTH empty slots', () => {
+describe('planWhalepods — fewest boxes first, then snuggest fit', () => {
   it('club stocks 4, 6, 12, 24-bottle cases', () => {
     expect([...WHALEPOD_SIZES].sort((a, b) => a - b)).toEqual([4, 6, 12, 24])
   })
@@ -26,12 +26,10 @@ describe('planWhalepods — fewest boxes, unless one fewer box wastes > EXTRA_BO
     expect(sizes(22)).toEqual([24])
     expect(planWhalepods(22)).toMatchObject({ totalBoxes: 1, capacity: 24, empty: 2 })
   })
-  it('a nearly-empty big box loses to a snug pair (13 → 12+4, not a 24 with 11 empty)', () => {
-    expect(sizes(13)).toEqual([12, 4])
-    expect(sizes(18)).toEqual([12, 6])   // 24 would leave 6 empty: more than the 5-slot allowance
-  })
-  it('a box that is mostly full stays single (20 → one 24, 4 empty)', () => {
-    expect(sizes(20)).toEqual([24])
+  it('anything up to 24 ships in ONE box — the smallest that fits (18 → one 24, not 12+6)', () => {
+    expect(sizes(13)).toEqual([24])
+    expect(sizes(18)).toEqual([24])
+    expect(planWhalepods(18)).toMatchObject({ totalBoxes: 1, empty: 6 })
     expect(sizes(9)).toEqual([12])
   })
   it('over 24: fewest boxes, then snuggest', () => {
