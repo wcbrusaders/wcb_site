@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import type { MemberCompView, PastCompView } from '@/lib/competitions'
-import { clubMedalStats, humanDate } from '@/lib/comp-format'
+import { clubMedalStats, humanDate, compTitle } from '@/lib/comp-format'
 import { Avatar, AvatarStack, Badge, EmptyState, SectionLabel, StatTile, medalInfo } from '@/components/ui'
 import { MedalTally, compHref } from './shared'
 
@@ -44,7 +44,7 @@ export function ResultsTab({ past, active }: { past: PastCompView[]; active: Mem
             <Link key={c.id} href={compHref(c.id)}
               className="group block rounded-2xl border border-[#2c2c2c] p-4 bg-[linear-gradient(#1c1c1c,#161616)] transition-all hover:-translate-y-0.5 hover:border-accent/40">
               <div className="flex items-start justify-between gap-2">
-                <p className="font-semibold leading-snug break-words group-hover:text-accent transition-colors">{c.name}</p>
+                <p className="font-semibold leading-snug break-words group-hover:text-accent transition-colors">{compTitle(c.name, c.shippingDeadline)}</p>
                 <Badge color="#ff9500">🍺 {c.allEntries.length}</Badge>
               </div>
               <p className="text-xs text-foreground/45 mt-0.5">🏆 {c.resultsDate ? humanDate(c.resultsDate) : '—'}</p>

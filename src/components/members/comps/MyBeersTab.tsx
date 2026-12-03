@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import type { MyEntryView } from '@/lib/competitions'
 import { resultsOpen } from '@/lib/competitions'
-import { entryStats, groupByYear, isMedal } from '@/lib/comp-format'
+import { entryStats, groupByYear, isMedal, compTitle } from '@/lib/comp-format'
 import { Badge, EmptyState, StatTile } from '@/components/ui'
 import { EntryResultControl } from '@/components/members/EntryResultControl'
 import { TrailChip, Sep, DeliveryChip, STYLE_COLOR, compHref } from './shared'
@@ -34,7 +34,7 @@ export function MyBeersTab({ mine, nowMs }: { mine: MyEntryView[]; nowMs: number
                   <p className="font-semibold leading-snug break-words">{b.beerName}</p>
                   <div className="flex items-center gap-1.5 flex-wrap mt-1">
                     <Badge color={STYLE_COLOR}>{b.style}</Badge>
-                    <Link href={compHref(b.compId)} className="text-xs text-foreground/50 hover:text-accent break-words">🏆 {b.compName} →</Link>
+                    <Link href={compHref(b.compId)} className="text-xs text-foreground/50 hover:text-accent break-words">🏆 {compTitle(b.compName, b.shippingDeadline)} →</Link>
                   </div>
                   <div className="flex items-center gap-1 flex-wrap mt-2.5">
                     {open ? (

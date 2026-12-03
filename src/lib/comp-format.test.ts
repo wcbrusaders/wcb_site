@@ -1,5 +1,5 @@
-import { test, expect, describe } from 'vitest'
-import { channelBadge, daysUntil, isUrgent, deliverBannerState, humanDate, relDays, compTimeline, compSteps, isMedal, entryStats, groupByYear, dayDate, nextAction, NEXT_CAPTION, clubMedalStats, pastBeerChips } from './comp-format'
+import { test, it, expect, describe } from 'vitest'
+import { channelBadge, daysUntil, isUrgent, deliverBannerState, humanDate, relDays, compTimeline, compSteps, isMedal, entryStats, groupByYear, dayDate, nextAction, NEXT_CAPTION, clubMedalStats, pastBeerChips, compTitle } from './comp-format'
 
 test('channelBadge maps each channel to label + variant', () => {
   expect(channelBadge('club_ship')).toEqual({ label: 'Club ships', variant: 'club' })
@@ -272,5 +272,20 @@ describe('pastBeerChips', () => {
     expect(pastBeerChips(many)).toHaveLength(8)
     expect(pastBeerChips(many, 3).map((c) => c.beerName)).toEqual(['Beer 0', 'Beer 1', 'Beer 2'])
     expect(pastBeerChips([e('', 'Style'), e('X', '  ')])).toEqual([])
+  })
+})
+
+describe('compTitle', () => {
+  it('appends the year (from the shipping deadline) so repeating annual comps are distinguishable', () => {
+    expect(compTitle('Coastal Cup', '2027-01-20T00:00:00.000Z')).toBe('Coastal Cup 2027')
+    expect(compTitle('Coastal Cup', new Date('2026-11-02T00:00:00Z'))).toBe('Coastal Cup 2026')
+  })
+  it('leaves names that already carry a year alone', () => {
+    expect(compTitle('SHA Open 2026', '2026-03-01T00:00:00Z')).toBe('SHA Open 2026')
+    expect(compTitle("Dixie Cup '26", '2026-10-01T00:00:00Z')).toBe("Dixie Cup '26")
+  })
+  it('falls back to the bare name on a missing/invalid date', () => {
+    expect(compTitle('Coastal Cup', null)).toBe('Coastal Cup')
+    expect(compTitle('Coastal Cup', 'nope')).toBe('Coastal Cup')
   })
 })

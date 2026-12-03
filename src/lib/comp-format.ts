@@ -274,3 +274,12 @@ export function pastBeerChips(entries: { beerName: string; style: string; result
   }
   return [...byKey.values()].slice(0, max)
 }
+
+/** Display title for a comp: annual comps repeat under the same name, so append the year the beer
+ *  is due (shipping deadline, UTC) unless the name already carries one ("SHA Open 2026", "Cup '26"). */
+export function compTitle(name: string, shippingDeadline: Date | string | number | null | undefined): string {
+  if (/\b(19|20)\d{2}\b|'\d{2}\b/.test(name)) return name
+  if (shippingDeadline == null) return name
+  const d = new Date(shippingDeadline)
+  return isNaN(d.getTime()) ? name : `${name} ${d.getUTCFullYear()}`
+}
