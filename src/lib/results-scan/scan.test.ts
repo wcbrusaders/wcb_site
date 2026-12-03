@@ -87,6 +87,30 @@ function seed() {
   })
 }
 
+const REG = 'https://reggiebeer.com/ReggieWeb.php?Web=1000989'
+const REG_PAGE = `<script>var aaReggieMedals=[ // Regular Medals
+ ["2","0","1","Alex Fakename","IPA","21A: American IPA","Hop Bomb","Wake County Brusaders (Raleigh, NC)","","1","","9","38"]
+];</script>`
+describe('readResults · Reggie', () => {
+  it('a stored Reggie entry link reads the public results page (query kept, no BCOE&M probing)', async () => {
+    const f = pages({ [REG]: ok(REG_PAGE) })
+    const r = await readResults({ homepageUrl: 'https://reggiebeer.com/ReggieEntry.php?CompetitionID=BVBWFN1000989', resultsUrl: null }, { fetchPage: f })
+    expect(r).toMatchObject({ readable: true, url: REG })
+    expect(r.readable && r.rows.map((x) => [x.place, x.club])).toEqual([['2', 'Wake County Brusaders (Raleigh, NC)']])
+    expect(f.mock.calls.map(([u]) => u)).toEqual([REG])
+  })
+  it('a comp website that links to Reggie is followed to the Reggie results page', async () => {
+    const site = 'https://club.example.org/cup/'
+    const f = pages({ [site]: ok('<a href="https://reggiebeer.com/ReggieEntry.php?CompetitionID=XVFVZT1000989">Enter</a>'), [REG]: ok(REG_PAGE) })
+    const r = await readResults({ homepageUrl: site, resultsUrl: null }, { fetchPage: f })
+    expect(r).toMatchObject({ readable: true, url: REG })
+  })
+  it('a Reggie page with no medal data is unreadable', async () => {
+    const r = await readResults({ homepageUrl: REG, resultsUrl: null }, { fetchPage: pages({ [REG]: ok('<html>please log in</html>') }) })
+    expect(r).toMatchObject({ readable: false })
+  })
+})
+
 describe('scanCompetition', () => {
   const fetchPage = pages({ [EXP.winners]: ok(fx('bcoem-export.html')), [EXP.bos]: ok(fx('bcoem-export-bos.html')) })
 
