@@ -9,6 +9,7 @@ import { awardsCutoff } from '@/lib/competitions'
 import { fetchPage as realFetchPage, type FetchedPage } from './fetch'
 import { parseResultsHtml, clubFindings, classifyUnreadable, storedPlace, type ResultRow, type UnreadableReason } from './parse'
 import { matchMember, matchEntry, betterResult, type RosterMember } from './match'
+import { reggieResultsUrl, findReggieLink, parseReggieMedals } from './reggie'
 
 const DAY = 86_400_000
 export const AWARDS_FALLBACK_DAYS = 14   // no awards date → shipping deadline + 14 days
@@ -69,6 +70,9 @@ export async function readResults(
   deps: { fetchPage?: typeof realFetchPage } = {},
 ): Promise<ReadOutcome> {
   const fetchPage = deps.fetchPage ?? realFetchPage
+  // Reggie: entry pages need a login, but the public results page is derivable from the comp id.
+  const reggie = reggieResultsUrl(comp.resultsUrl?.trim() || comp.homepageUrl)
+  if (reggie) return readReggie(reggie, fetchPage)
   const target = comp.resultsUrl?.trim() || stripQuery(comp.homepageUrl)
   const exp = bcoemExportUrls(siteBase(target))
 
@@ -86,7 +90,21 @@ export async function readResults(
   if (!page.ok) return { readable: false, url: target, reason: reasonForFailed(page) }
   const parsed = parseResultsHtml(page.body)
   if (parsed.resultTables > 0) return { readable: true, url: target, rows: parsed.rows }
+  // A comp's own website often just links its Reggie entry page — follow that to Reggie's results.
+  const linked = findReggieLink(page.body)
+  if (linked) {
+    const r = await readReggie(linked, fetchPage)
+    if (r.readable) return r
+  }
   return { readable: false, url: target, reason: classifyUnreadable(page) }
+}
+
+async function readReggie(url: string, fetchPage: typeof realFetchPage): Promise<ReadOutcome> {
+  const page = await fetchPage(url)
+  if (!page.ok) return { readable: false, url, reason: reasonForFailed(page) }
+  const rows = parseReggieMedals(page.body)
+  if (rows == null) return { readable: false, url, reason: classifyUnreadable(page) }
+  return { readable: true, url, rows }
 }
 
 export type ScanSummary = { compId: string; status: CheckStatus; reason: UnreadableReason | null; medals: number; created: number }
