@@ -4,7 +4,11 @@ import { auth } from "@/lib/auth";
 import { StatTile } from "@/components/ui";
 import { HomeHeader } from "@/components/home/HomeHeader";
 import { HomeIcon } from "@/components/home/HomeIcon";
-import { AwardBadge, FermentTile, PathwayCard, type PathwayTone } from "@/components/home/HomeVisuals";
+import { FermentTile, PathwayCard, type PathwayTone } from "@/components/home/HomeVisuals";
+import { TrophyCase } from "@/components/home/TrophyCase";
+import { CLUB_ACCOLADES } from "@/lib/club-accolades";
+import { getTrophyCase } from "@/lib/trophy-case";
+import { getShaStandings, shaTitle } from "@/lib/sha-standings";
 
 // Server component. The only client island is <HomeHeader> (mobile-menu toggle).
 // Session is read here so the members button is right on first paint.
@@ -124,7 +128,8 @@ const resources = [
 const sectionTitle = "text-2xl md:text-3xl font-bold";
 
 export default async function Home() {
-  const signedIn = await isSignedIn();
+  // All three are fail-soft (never throw): a DB or SHA-sheet outage just hides that block.
+  const [signedIn, trophy, sha] = await Promise.all([isSignedIn(), getTrophyCase(), getShaStandings()]);
   const membersHref = signedIn ? "/members" : "/login";
   const membersLabel = signedIn ? "Members Area" : "Member Login";
 
@@ -183,19 +188,13 @@ export default async function Home() {
           </div>
         </section>
 
-        {/* ===== CREDIBILITY: awards + stats ===== */}
-        <section aria-label="Club awards and stats" className="py-10 border-y border-border/30 bg-card-bg/30">
-          <div className="max-w-5xl mx-auto px-6 grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
-            <div className="col-span-2 md:col-span-1">
-              <AwardBadge title="Best Overall Club" detail="NCHI 2025 · chosen from 18 clubs" />
-            </div>
-            <div className="col-span-2 md:col-span-1">
-              <AwardBadge title="Brewer’s Cup Winners" detail="NCHI 2024" />
-            </div>
-            <StatTile label="Growing" value="20%" sub="Growth phase, fresh energy" icon="📈" />
-            <StatTile label="Founded" value="2023" sub="Holly Springs, NC" icon="📍" />
-          </div>
-        </section>
+        {/* ===== CREDIBILITY: trophy case ===== */}
+        <TrophyCase
+          trophy={trophy}
+          accolades={CLUB_ACCOLADES}
+          shaClub={sha?.club ?? null}
+          shaLabel={shaTitle(sha?.season ?? null)}
+        />
 
         {/* ===== MORE THAN BEER ===== */}
         <section className="py-20 md:py-28">

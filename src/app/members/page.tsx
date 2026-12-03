@@ -10,6 +10,8 @@ import { HubTiles } from '@/components/members/hub/HubTiles'
 import { PageHeader } from '@/components/ui'
 import { FoundMedals, ResultsNudges } from '@/components/members/comps/FoundMedals'
 import { listMyFindings, listManualNudges } from '@/lib/results-scan/findings'
+import { getShaStandings } from '@/lib/sha-standings'
+import { ShaCircuitCard } from '@/components/members/hub/ShaCircuitCard'
 
 // Members hub: a graphical dashboard. Everything here is a server component,
 // so Prisma Dates stay real Dates (no RSC string-boundary trap).
@@ -21,13 +23,15 @@ export default async function MembersPage() {
   const isBoard = !!session.user.isBoard
   const now = new Date()
 
-  const [rec, comps, loans, found, nudges] = await Promise.all([
+  const [rec, comps, loans, found, nudges, sha] = await Promise.all([
     getMemberDashboard(email),
     memberId ? listOfficerComps({ now }) : Promise.resolve([]),
     memberId ? listMyOpenLoans(memberId) : Promise.resolve(null),
     // Fail-soft: the results check is a nicety — never let it take down the hub.
     memberId ? listMyFindings(memberId).catch(() => []) : Promise.resolve([]),
     memberId ? listManualNudges(memberId, { now }).catch(() => []) : Promise.resolve([]),
+    // Never throws (null on any failure); cached 6h by Next's data cache.
+    getShaStandings(),
   ])
   const cards = rec ? visibleCards(rec) : []
   const partner = rec?.partnerEmail ? { email: rec.partnerEmail, name: await partnerName(rec.partnerEmail) } : null
@@ -72,6 +76,8 @@ export default async function MembersPage() {
           equipment={loans ? loanSummary(loans, 'equipment', now) : null}
           books={loans ? loanSummary(loans, 'book', now) : null}
         />
+
+        {sha && <ShaCircuitCard sha={sha} />}
 
         <Link href="/members/resources/getting-started"
           className="group flex items-center gap-3 rounded-2xl border border-accent/40 bg-accent/[0.06] hover:bg-accent/[0.1] hover:-translate-y-0.5 transition-all duration-150 p-4">
