@@ -77,7 +77,7 @@ function CheckItem({ c }: { c: CheckRow }) {
   )
 }
 
-function FindingItem({ f, roster }: { f: InboxFinding; roster: Inbox['roster'] }) {
+function FindingItem({ f, roster, awaiting = false }: { f: InboxFinding; roster: Inbox['roster']; awaiting?: boolean }) {
   const [pending, start] = useTransition()
   const [who, setWho] = useState(f.bestGuessId ?? '')
   const [done, setDone] = useState<'assigned' | 'dismissed' | 'error' | null>(null)
@@ -89,7 +89,7 @@ function FindingItem({ f, roster }: { f: InboxFinding; roster: Inbox['roster'] }
 
   if (done === 'assigned' || done === 'dismissed') {
     return <li className="rounded-2xl border border-[#2c2c2c] p-3.5 text-center text-sm">
-      {done === 'assigned' ? <span className="text-[#86efac] font-semibold">✓ Assigned</span> : <span className="text-foreground/45">✕ Dismissed</span>}
+      {done === 'assigned' ? <span className="text-[#86efac] font-semibold">✓ {awaiting && who === f.bestGuessId ? 'Confirmed' : 'Assigned'}</span> : <span className="text-foreground/45">✕ Dismissed</span>}
     </li>
   }
   return (
@@ -100,7 +100,7 @@ function FindingItem({ f, roster }: { f: InboxFinding; roster: Inbox['roster'] }
           <p className="font-semibold leading-tight break-words">{m?.label ?? f.result} · {f.beerName || f.style}</p>
           <p className="text-xs text-foreground/50 break-words">{f.compTitle}{f.style ? ` · ${f.style}` : ''}</p>
           <p className="text-xs mt-1 break-words">Page says: <span className="font-mono text-foreground/80">&ldquo;{f.brewerName}&rdquo; · {f.clubText}</span>
-            {guesses.length === 0 && <> · <span className="text-red-300">⚠ not on roster</span></>}
+            {!awaiting && guesses.length === 0 && <> · <span className="text-red-300">⚠ not on roster</span></>}
             {' '}<a href={f.sourceUrl} target="_blank" rel="noreferrer" className="text-accent">↗</a></p>
         </div>
       </div>
@@ -113,7 +113,7 @@ function FindingItem({ f, roster }: { f: InboxFinding; roster: Inbox['roster'] }
         </select>
         <button type="button" disabled={pending || !who}
           onClick={() => start(async () => { const r = await assignFindingAction(f.id, who); setDone(r.ok ? 'assigned' : 'error') })}
-          className="rounded-xl bg-accent text-black font-semibold px-3 text-sm disabled:opacity-50">Assign</button>
+          className="rounded-xl bg-accent text-black font-semibold px-3 text-sm disabled:opacity-50">{awaiting && who === f.bestGuessId ? '✓ Confirm' : 'Assign'}</button>
         <button type="button" disabled={pending} title="Not a Brusader / ignore" aria-label="Dismiss — not a Brusader"
           onClick={() => start(async () => { const r = await dismissFindingAction(f.id); setDone(r.ok ? 'dismissed' : 'error') })}
           className="rounded-xl border border-[#3a3a3a] text-foreground/60 px-3 text-sm disabled:opacity-50">✕</button>
@@ -123,7 +123,7 @@ function FindingItem({ f, roster }: { f: InboxFinding; roster: Inbox['roster'] }
   )
 }
 
-// Officer tab → Results inbox: per-comp check status + the findings no one could be tied to.
+// Officer tab → Results inbox: per-comp check status, found medals still waiting on their member (board can confirm or reassign), and findings no one could be tied to.
 export function ResultsInbox({ inbox }: { inbox: Inbox }) {
   return (
     <section className="mb-10">
@@ -134,6 +134,14 @@ export function ResultsInbox({ inbox }: { inbox: Inbox }) {
         <ul className="rounded-2xl border border-[#2c2c2c] bg-[linear-gradient(#1c1c1c,#161616)] divide-y divide-[#2c2c2c]">
           {inbox.checks.map((c) => <CheckItem key={c.compId} c={c} />)}
         </ul>
+      )}
+      {inbox.awaiting.length > 0 && (
+        <div className="mt-7">
+          <SectionLabel icon="🏅">Found · waiting on member · {inbox.awaiting.length}</SectionLabel>
+          <ul className="space-y-2.5">
+            {inbox.awaiting.map((f) => <FindingItem key={f.id} f={f} roster={inbox.roster} awaiting />)}
+          </ul>
+        </div>
       )}
       <div className="mt-7">
         <SectionLabel icon="📥">Needs a person · {inbox.unresolved.length}</SectionLabel>
