@@ -1,12 +1,18 @@
 import { prisma } from '@/lib/db'
 import { registerTracking as realRegisterTracking, UPS_CARRIER } from '@/lib/shipping/seventeentrack'
+import { RESULTS } from '@/components/ui/Visual'
 
 export type EntryChannel = 'club_ship' | 'self_ship' | 'dropoff'
 export type DeliveryStatus = 'in_transit' | 'delivered' | 'exception'
 const SEVEN_DAYS = 7 * 86400000
 const BANNER_WINDOW_DAYS = 21 // surface items within ~3 weeks
 
-export type CompEntryView = { id: string; memberId: string; memberName: string | null; beerName: string; style: string; channel: EntryChannel; registered: boolean; bottled: boolean }
+export type CompEntryView = {
+  id: string; memberId: string; memberName: string | null; beerName: string; style: string; channel: EntryChannel
+  registered: boolean; bottled: boolean
+  // Competition result (one of RESULTS) + judges' score (0..50); null = not reported yet.
+  result: string | null; score: number | null
+}
 export type ShipmentView = {
   id: string; carrier: string; tracking: string; shippedAt: Date
   deliveryStatus: DeliveryStatus | null; deliveredAt: Date | null; trackingUrl: string | null
@@ -35,6 +41,8 @@ export type OfficerCompView = CompetitionView & {
 export type BannerItem = { competitionId: string; competitionName: string; kind: 'register' | 'commit' | 'deliver' | 'ship'; date: Date; daysAway: number; detail: string }
 export type NewCompetitionInput = { name: string; homepageUrl: string; registrationDeadline: Date; shippingDeadline: Date; bottlesRequired: number; shippingAddress: string; dropoffAddress?: string | null; resultsDate?: Date | null }
 export type NewEntryInput = { beerName: string; style: string; channel: EntryChannel; registered: boolean; bottled?: boolean }
+/** Fields an entry edit may touch. result/score are only settable once the comp is past its shipping deadline. */
+export type EntryPatch = Partial<NewEntryInput> & { result?: string | null; score?: number | null }
 export type CompResult = { ok: true; id: string } | { ok: false; reason: 'validation' | 'not_found' | 'forbidden' }
 export type MutResult = { ok: true } | { ok: false; reason: 'not_found' | 'forbidden' | 'validation' }
 
@@ -138,6 +146,13 @@ async function memberNames(db: typeof prisma, ids: string[]): Promise<Map<string
   return new Map((rows as any[]).map((m) => [m.id, m.name ?? null]))
 }
 
+function entryView(e: any, memberName: string | null): CompEntryView {
+  return {
+    id: e.id, memberId: e.memberId, memberName, beerName: e.beerName, style: e.style, channel: e.channel as EntryChannel,
+    registered: e.registered, bottled: e.bottled ?? false, result: e.result ?? null, score: e.score ?? null,
+  }
+}
+
 export async function listMemberComps(memberId: string, deps: { db?: typeof prisma; now?: Date; isBoard?: boolean } = {}): Promise<MemberCompView[]> {
   const db = deps.db ?? prisma
   const now = deps.now ?? new Date()
@@ -156,22 +171,14 @@ export async function listMemberComps(memberId: string, deps: { db?: typeof pris
     // would still ship the names into every member's client bundle (RSC props
     // are serialized to the browser).
     contributions: isBoard ? base.contributions : [],
-    myEntries: (c.entries ?? []).filter((e: any) => e.memberId === memberId).map((e: any) => ({
-      id: e.id, memberId: e.memberId, memberName: null, beerName: e.beerName, style: e.style, channel: e.channel as EntryChannel, registered: e.registered, bottled: e.bottled ?? false,
-    })),
+    myEntries: (c.entries ?? []).filter((e: any) => e.memberId === memberId).map((e: any) => entryView(e, null)),
     // Every entrant, with resolved names — visible to all logged-in members.
-    allEntries: (c.entries ?? []).map((e: any) => ({
-      id: e.id, memberId: e.memberId, memberName: names.get(e.memberId) ?? null, beerName: e.beerName, style: e.style, channel: e.channel as EntryChannel, registered: e.registered, bottled: e.bottled ?? false,
-    })),
+    allEntries: (c.entries ?? []).map((e: any) => entryView(e, names.get(e.memberId) ?? null)),
    }
   })
 }
 
 export type PastCompView = CompetitionView & { allEntries: CompEntryView[] }
-
-const entryView = (e: any, memberName: string | null): CompEntryView => ({
-  id: e.id, memberId: e.memberId, memberName, beerName: e.beerName, style: e.style, channel: e.channel as EntryChannel, registered: e.registered, bottled: e.bottled ?? false,
-})
 
 export async function listPastComps(deps: { db?: typeof prisma; now?: Date } = {}): Promise<PastCompView[]> {
   const db = deps.db ?? prisma
@@ -191,6 +198,7 @@ export type MyEntryView = {
   entryId: string; compId: string; compName: string; homepageUrl: string
   shippingDeadline: Date; resultsDate: Date | null; isPast: boolean
   beerName: string; style: string; channel: EntryChannel
+  result: string | null; score: number | null
 }
 
 /** Everything one member has entered, across active and past comps, newest comp first. */
@@ -207,6 +215,7 @@ export async function listMyEntries(memberId: string, deps: { db?: typeof prisma
         entryId: e.id, compId: c.id, compName: c.name, homepageUrl: c.homepageUrl,
         shippingDeadline: c.shippingDeadline, resultsDate: c.resultsDate ?? null, isPast: isArchived(c.resultsDate ?? null, now),
         beerName: e.beerName, style: e.style, channel: e.channel as EntryChannel,
+        result: e.result ?? null, score: e.score ?? null,
       })))
 }
 
@@ -217,10 +226,7 @@ export async function listOfficerComps(deps: { db?: typeof prisma; now?: Date } 
   const allIds = (comps as any[]).flatMap((c) => (c.entries ?? []).map((e: any) => e.memberId))
   const names = await memberNames(db, allIds)
   return (comps as any[]).map((c) => {
-    const entries: CompEntryView[] = (c.entries ?? []).map((e: any) => ({
-      id: e.id, memberId: e.memberId, memberName: names.get(e.memberId) ?? null,
-      beerName: e.beerName, style: e.style, channel: e.channel as EntryChannel, registered: e.registered, bottled: e.bottled ?? false,
-    }))
+    const entries: CompEntryView[] = (c.entries ?? []).map((e: any) => entryView(e, names.get(e.memberId) ?? null))
     const byMember = new Map<string, { memberId: string; memberName: string | null; entryCount: number; clubShipCount: number; registeredCount: number }>()
     for (const e of entries) {
       let pm = byMember.get(e.memberId)
@@ -284,8 +290,36 @@ export async function editCompetition(id: string, patch: Partial<NewCompetitionI
   const c = await db.competition.findUnique({ where: { id } })
   if (!c) return { ok: false, reason: 'not_found' }
   if (!actor.isBoard && (c as any).addedById !== actor.memberId) return { ok: false, reason: 'forbidden' }
-  await db.competition.update({ where: { id }, data: { ...patch } })
+  const data = compDetailsData(patch)
+  if (!data) return { ok: false, reason: 'validation' }
+  await db.competition.update({ where: { id }, data })
   return { ok: true }
+}
+
+export type CompDetailsPatch = Pick<Partial<NewCompetitionInput>, 'name' | 'homepageUrl' | 'bottlesRequired' | 'shippingAddress' | 'dropoffAddress'>
+
+// The patch arrives from a client-callable server action, so it is UNTRUSTED: copy only
+// the editable detail fields (never addedById/id; dates go through setCompDates), and
+// validate each one present. null = invalid.
+function compDetailsData(patch: CompDetailsPatch): Record<string, unknown> | null {
+  const out: Record<string, unknown> = {}
+  if (patch.name !== undefined) {
+    const v = String(patch.name ?? '').trim(); if (!v) return null; out.name = v
+  }
+  if (patch.homepageUrl !== undefined) {
+    const v = String(patch.homepageUrl ?? '').trim()
+    if (!/^https?:\/\/\S+$/i.test(v)) return null
+    out.homepageUrl = v
+  }
+  if (patch.bottlesRequired !== undefined) {
+    const v = Number(patch.bottlesRequired); if (!Number.isInteger(v) || v < 1 || v > 24) return null
+    out.bottlesRequired = v
+  }
+  if (patch.shippingAddress !== undefined) {
+    const v = String(patch.shippingAddress ?? '').trim(); if (!v) return null; out.shippingAddress = v
+  }
+  if (patch.dropoffAddress !== undefined) out.dropoffAddress = String(patch.dropoffAddress ?? '').trim() || null
+  return out
 }
 
 // Set or clear a comp's awards-ceremony date. Narrow on purpose (only resultsDate,
@@ -419,12 +453,74 @@ export async function addEntry(competitionId: string, input: NewEntryInput, memb
   return { ok: true, id: e.id }
 }
 
-export async function editEntry(entryId: string, patch: Partial<NewEntryInput>, memberId: string, deps: { db?: typeof prisma } = {}): Promise<MutResult> {
+const CHANNELS: readonly EntryChannel[] = ['club_ship', 'self_ship', 'dropoff']
+const RESULT_KEYS: readonly string[] = ['result', 'score']
+export const MAX_SCORE = 50
+
+/** True once a comp's beer-arrives-by (shipping) deadline has passed — results may be reported from then on. */
+export function resultsOpen(shippingDeadline: Date | string, now: Date = new Date()): boolean {
+  return new Date(shippingDeadline).getTime() < now.getTime()
+}
+
+// The patch arrives from a client-callable server action, so it is UNTRUSTED: copy only the
+// allowlisted entry fields (never memberId / competitionId / id), validating each one present.
+// null = invalid (rejects the whole edit).
+function entryPatchData(patch: EntryPatch): Record<string, unknown> | null {
+  if (!patch || typeof patch !== 'object') return null
+  const out: Record<string, unknown> = {}
+  for (const k of ['beerName', 'style'] as const) {
+    const v = patch[k]
+    if (v === undefined) continue
+    if (typeof v !== 'string' || !v.trim()) return null
+    out[k] = v.trim()
+  }
+  if (patch.channel !== undefined) {
+    if (!CHANNELS.includes(patch.channel)) return null
+    out.channel = patch.channel
+  }
+  for (const k of ['registered', 'bottled'] as const) {
+    const v = patch[k]
+    if (v === undefined) continue
+    if (typeof v !== 'boolean') return null
+    out[k] = v
+  }
+  if (patch.result !== undefined) {
+    const v = patch.result
+    if (v === null || v === '') out.result = null
+    else if (typeof v === 'string' && (RESULTS as readonly string[]).includes(v)) out.result = v
+    else return null
+  }
+  if (patch.score !== undefined) {
+    const v = patch.score
+    if (v === null) out.score = null
+    else if (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= MAX_SCORE) out.score = v
+    else return null
+  }
+  return out
+}
+
+// Edit one entry. The OWNER may edit any allowlisted field; the BOARD may additionally set
+// another member's result/score (and nothing else of theirs). result/score are only accepted
+// once the comp is past its shipping deadline. `actor` may be a bare memberId (owner-only).
+export async function editEntry(
+  entryId: string, patch: EntryPatch, actor: string | { memberId: string; isBoard: boolean },
+  deps: { db?: typeof prisma; now?: Date } = {},
+): Promise<MutResult> {
   const db = deps.db ?? prisma
+  const { memberId, isBoard } = typeof actor === 'string' ? { memberId: actor, isBoard: false } : actor
+  const data = entryPatchData(patch)
+  if (!data || Object.keys(data).length === 0) return { ok: false, reason: 'validation' }
   const e = await db.compEntry.findUnique({ where: { id: entryId } })
   if (!e) return { ok: false, reason: 'not_found' }
-  if ((e as any).memberId !== memberId) return { ok: false, reason: 'forbidden' }
-  await db.compEntry.update({ where: { id: entryId }, data: { ...patch } })
+  const isOwner = e.memberId === memberId
+  const onlyResults = Object.keys(data).every((k) => RESULT_KEYS.includes(k))
+  if (!isOwner && !(isBoard && onlyResults)) return { ok: false, reason: 'forbidden' }
+  if (Object.keys(data).some((k) => RESULT_KEYS.includes(k))) {
+    const comp = await db.competition.findUnique({ where: { id: e.competitionId } })
+    if (!comp) return { ok: false, reason: 'not_found' }
+    if (!resultsOpen(comp.shippingDeadline, deps.now ?? new Date())) return { ok: false, reason: 'validation' }
+  }
+  await db.compEntry.update({ where: { id: entryId }, data })
   return { ok: true }
 }
 

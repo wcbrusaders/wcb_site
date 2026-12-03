@@ -3,9 +3,9 @@
 import { revalidatePath } from 'next/cache'
 import { auth } from '@/lib/auth'
 import {
-  addCompetition, editCompetition, setAwardsDate, setCompDates, deleteCompetition, addEntry, editEntry, deleteEntry,
+  addCompetition, editCompetition, setCompDates, deleteCompetition, addEntry, editEntry, deleteEntry,
   addShipment, editShipment, deleteShipment,
-  type NewCompetitionInput, type NewEntryInput,
+  type NewCompetitionInput, type NewEntryInput, type EntryPatch, type CompDetailsPatch,
 } from '@/lib/competitions'
 
 async function requireMember() {
@@ -27,15 +27,9 @@ export async function addCompetitionAction(input: NewCompetitionInput) {
   if (r.ok) revalidateComps()
   return r
 }
-export async function editCompetitionAction(id: string, patch: Partial<NewCompetitionInput>) {
+export async function editCompetitionAction(id: string, patch: CompDetailsPatch) {
   const { memberId, isBoard } = await requireMember()
   const r = await editCompetition(id, patch, { memberId, isBoard })
-  if (r.ok) revalidateComps()
-  return r
-}
-export async function setAwardsDateAction(id: string, date: string | null) {
-  const { memberId, isBoard } = await requireMember()
-  const r = await setAwardsDate(id, date, { memberId, isBoard })
   if (r.ok) revalidateComps()
   return r
 }
@@ -75,9 +69,11 @@ export async function addEntryAction(competitionId: string, input: NewEntryInput
   if (r.ok) revalidateComps()
   return r
 }
-export async function editEntryAction(entryId: string, patch: Partial<NewEntryInput>) {
-  const { memberId } = await requireMember()
-  const r = await editEntry(entryId, patch, memberId)
+// Owner edits any allowlisted field; board may also set another member's result/score.
+// The core (editEntry) allowlists + validates the untrusted patch.
+export async function editEntryAction(entryId: string, patch: EntryPatch) {
+  const { memberId, isBoard } = await requireMember()
+  const r = await editEntry(entryId, patch, { memberId, isBoard })
   if (r.ok) revalidateComps()
   return r
 }

@@ -171,6 +171,7 @@ export function CodeOfConductBody() {
           happened and where it stands.
         </p>
 
+        <div className="overflow-x-auto">
         <table className="w-full text-sm border border-border/50 rounded-lg overflow-hidden">
           <thead className="bg-card-bg/50 text-left">
             <tr><th className="p-3">Step</th><th className="p-3">What it is</th><th className="p-3">What happens</th></tr>
@@ -181,6 +182,7 @@ export function CodeOfConductBody() {
             <tr className="border-t border-border/40"><td className="p-3 font-medium">Strike 2 — Board decides</td><td className="p-3">A further violation after a warning</td><td className="p-3">The Board convenes and decides, based on severity: a time-limited suspension, or removal (by two-thirds vote). A member suspended here who violates again is removed.</td></tr>
           </tbody>
         </table>
+        </div>
 
         <p>
           <strong>Who issues a strike.</strong> Any board member may issue a Correction or a Strike 1 (Warning). A

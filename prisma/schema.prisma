@@ -213,6 +213,12 @@ model CompEntry {
   // Bottling companion: has the member packaged this entry's bottles yet? Ticked
   // at the bench so they can see what's left to bottle per competition.
   bottled       Boolean     @default(false)
+  // Competition result, set by the entry's owner (or board) once the comp is past
+  // its shipping deadline. One of RESULTS in src/components/ui/Visual.tsx:
+  // 'gold' | 'silver' | 'bronze' | 'hm' | 'advanced' | 'bos'. Null = not reported.
+  result        String?
+  // Judges' score, 0..50 (BJCP scale). Null = not reported.
+  score         Float?
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
   @@index([competitionId])

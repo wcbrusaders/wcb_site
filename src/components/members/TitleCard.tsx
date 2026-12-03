@@ -26,7 +26,7 @@ export function TitleCard({ item, isBoard }: { item: TitleView; isBoard: boolean
   const isEquip = item.category === 'equipment'
   const cover = coverUrl(item.isbn)
   // eslint-disable-next-line react-hooks/purity -- "overdue" is inherently time-dependent; a stale read here is harmless
-  const overdue = item.myLoan && item.myLoan.dueAt.getTime() < Date.now()
+  const overdue = item.myLoan && new Date(item.myLoan.dueAt).getTime() < Date.now()
   const [candidate, setCandidate] = useState<{ blob: Blob; preview: string } | null>(null)
   const [uploading, setUploading] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)     // library / files (no capture)
@@ -103,7 +103,7 @@ export function TitleCard({ item, isBoard }: { item: TitleView; isBoard: boolean
       {item.author && <p className="text-foreground/50 text-sm">{item.author}</p>}
       {item.description && <p className="text-foreground/60 text-sm mt-1">{item.description}</p>}
       <p className="text-foreground/50 text-sm mt-2">{item.availableCount} of {item.totalCount} available</p>
-      {item.myLoan && <p className="text-foreground/70 text-sm mt-1">You have this · due {item.myLoan.dueAt.toISOString().slice(0, 10)}{overdue && <span className="ml-2 text-red-400">Overdue</span>}</p>}
+      {item.myLoan && <p className="text-foreground/70 text-sm mt-1">You have this · due {new Date(item.myLoan.dueAt).toISOString().slice(0, 10)}{overdue && <span className="ml-2 text-red-400">Overdue</span>}</p>}
 
       {isEquip && (item.availableCount > 0 || item.myLoan) && (
         <select value={cond} onChange={e => setCond(e.target.value)} className="mt-3 block rounded-lg border border-border bg-background/60 px-2 py-1 text-sm">

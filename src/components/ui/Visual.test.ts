@@ -1,0 +1,20 @@
+import { test, expect } from 'vitest'
+import { daysUntil, urgencyFor, relLabel, initials, medalInfo } from './Visual'
+
+const NOW = Date.parse('2026-12-02T15:00:00Z')
+test('daysUntil counts whole days, accepts ISO strings (RSC boundary)', () => {
+  expect(daysUntil('2026-12-06T00:00:00.000Z', NOW)).toBe(4)
+  expect(daysUntil(new Date('2026-12-02T20:00:00Z'), NOW)).toBe(1)
+  expect(daysUntil('2026-11-30T00:00:00Z', NOW)).toBe(-2)
+})
+test('urgency scale', () => {
+  expect(urgencyFor(-1)).toBe('past'); expect(urgencyFor(2)).toBe('urgent')
+  expect(urgencyFor(10)).toBe('soon'); expect(urgencyFor(30)).toBe('later')
+})
+test('relLabel', () => {
+  expect(relLabel(0)).toBe('today'); expect(relLabel(1)).toBe('tomorrow'); expect(relLabel(5)).toBe('in 5d'); expect(relLabel(-3)).toBe('3d ago')
+})
+test('initials + medal lookup', () => {
+  expect(initials('Jordan La Fontaine')).toBe('JF'); expect(initials(null)).toBe('?')
+  expect(medalInfo('gold')?.label).toBe('Gold'); expect(medalInfo('nope')).toBeNull()
+})
