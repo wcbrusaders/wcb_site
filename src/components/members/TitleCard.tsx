@@ -9,12 +9,21 @@ import {
 } from '@/app/members/_actions/lending-actions'
 import { upload } from '@vercel/blob/client'
 import { downscaleImage } from '@/lib/image'
+import { Button, CountdownChip, Input, Select } from '@/components/ui'
+import { lendingVisual } from '@/lib/ui/category-visuals'
+import { availability } from '@/lib/ui/lending-status'
 
 const CONDITIONS = ['New', 'Good', 'Fair', 'Poor', 'Damaged'] as const
+// Big tap target for member-facing actions (44px tall).
+const TAP = 'min-h-11'
 
 type EditFields = { title: string; author: string; isbn: string; description: string; notes: string; subcategory: string }
 
-export function TitleCard({ item, isBoard }: { item: TitleView; isBoard: boolean }) {
+// Visual lending card (design "System B"): category-tinted stripe + cover/photo/icon,
+// availability as icon + word + color, a due-date countdown on the viewer's own loan.
+// Presentation only — every action calls the same server action with the same args as before.
+// `nowMs` comes from the server so SSR + hydration agree on the countdown.
+export function TitleCard({ item, isBoard, nowMs }: { item: TitleView; isBoard: boolean; nowMs?: number }) {
   const [pending, start] = useTransition()
   const [err, setErr] = useState<string | null>(null)
   const [cond, setCond] = useState<string>('Good')
@@ -25,8 +34,6 @@ export function TitleCard({ item, isBoard }: { item: TitleView; isBoard: boolean
   })
   const isEquip = item.category === 'equipment'
   const cover = coverUrl(item.isbn)
-  // eslint-disable-next-line react-hooks/purity -- "overdue" is inherently time-dependent; a stale read here is harmless
-  const overdue = item.myLoan && new Date(item.myLoan.dueAt).getTime() < Date.now()
   const [candidate, setCandidate] = useState<{ blob: Blob; preview: string } | null>(null)
   const [uploading, setUploading] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)     // library / files (no capture)
@@ -87,120 +94,147 @@ export function TitleCard({ item, isBoard }: { item: TitleView; isBoard: boolean
     })
   }
 
-  return (
-    <div className="rounded-2xl border border-border/50 bg-card-bg/30 p-6 md:p-8">
-      {item.category === 'book' && (cover
-        // eslint-disable-next-line @next/next/no-img-element -- external Open Library covers; next/image not worth it here
-        ? <img src={cover} alt="" className="w-20 h-28 object-cover rounded mb-3 bg-card-bg" />
-        : <div className="w-20 h-28 rounded mb-3 bg-card-bg/60 border border-border/40" />)}
-      {isEquip && (
-        item.photoUrl
-          // eslint-disable-next-line @next/next/no-img-element -- external Blob URL; next/image not worth it here
-          ? <img src={item.photoUrl} alt="" className="w-28 h-20 object-cover rounded mb-3 bg-card-bg" />
-          : <div className="w-28 h-20 rounded mb-3 bg-card-bg/60 border border-border/40" />
-      )}
-      <p className="font-semibold">{item.title}</p>
-      {item.author && <p className="text-foreground/50 text-sm">{item.author}</p>}
-      {item.description && <p className="text-foreground/60 text-sm mt-1">{item.description}</p>}
-      <p className="text-foreground/50 text-sm mt-2">{item.availableCount} of {item.totalCount} available</p>
-      {item.myLoan && <p className="text-foreground/70 text-sm mt-1">You have this · due {new Date(item.myLoan.dueAt).toISOString().slice(0, 10)}{overdue && <span className="ml-2 text-red-400">Overdue</span>}</p>}
+  const v = lendingVisual(item)
+  const avail = availability(item)
+  const thumb = item.category === 'book' ? cover : isEquip ? item.photoUrl : null
+  const thumbSize = isEquip ? 'w-20 h-20' : 'w-16 h-24'
+  const canCheckout = item.availableCount > 0 && !item.myLoan
+  const photoButtons = isEquip && !candidate && (!item.photoUrl || isBoard)
 
-      {isEquip && (item.availableCount > 0 || item.myLoan) && (
-        <select value={cond} onChange={e => setCond(e.target.value)} className="mt-3 block rounded-lg border border-border bg-background/60 px-2 py-1 text-sm">
-          {CONDITIONS.map(c => <option key={c} value={c}>{c}</option>)}
-        </select>
-      )}
-      <div className="mt-3 flex flex-wrap gap-2">
-        {item.availableCount > 0 && !item.myLoan && (
-          <button disabled={pending} onClick={() => run(() => checkoutAction(item.id, item.title, item.category, isEquip ? { conditionOut: cond as Condition } : undefined))}
-            className="bg-accent hover:bg-accent-hover text-background font-medium px-4 py-1.5 rounded-full text-sm disabled:opacity-50">Check out</button>
-        )}
-        {item.myLoan && (
-          <>
-            <button disabled={pending} onClick={() => run(() => returnAction(item.myLoan!.loanId, isEquip ? { conditionIn: cond as Condition } : undefined))}
-              className="border border-border px-4 py-1.5 rounded-full text-sm disabled:opacity-50">Return</button>
-            <button disabled={pending} onClick={() => run(() => renewAction(item.myLoan!.loanId))}
-              className="border border-border px-4 py-1.5 rounded-full text-sm disabled:opacity-50">Renew</button>
-          </>
-        )}
-        {/* Two inputs, not one: a single input can't reliably offer BOTH camera
-            and library across browsers (Android Chromium opens the gallery; with
-            `capture` it forces camera-only). So we give explicit buttons — the
-            camera input carries capture="environment", the library input has none.
-            On desktop both just open the file picker (capture is ignored), so the
-            pair is harmless there. */}
-        <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={onPick} />
-        <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onPick} />
-        {isEquip && !candidate && !item.photoUrl && (
-          <>
-            <button disabled={uploading} onClick={() => cameraRef.current?.click()} className="border border-border px-4 py-1.5 rounded-full text-sm disabled:opacity-50">Take photo</button>
-            <button disabled={uploading} onClick={() => fileRef.current?.click()} className="border border-border px-4 py-1.5 rounded-full text-sm disabled:opacity-50">Upload photo</button>
-          </>
-        )}
-        {isEquip && isBoard && item.photoUrl && !candidate && (
-          <>
-            <button disabled={uploading} onClick={() => cameraRef.current?.click()} className="border border-border px-4 py-1.5 rounded-full text-sm">Take new photo</button>
-            <button disabled={uploading} onClick={() => fileRef.current?.click()} className="border border-border px-4 py-1.5 rounded-full text-sm">Upload replacement</button>
-            <button disabled={uploading} onClick={() => run(() => removeItemPhotoAction(item.id))} className="border border-red-500/40 text-red-400 px-4 py-1.5 rounded-full text-sm">Remove photo</button>
-          </>
-        )}
+  return (
+    <article id={`item-${item.id}`}
+      className="scroll-mt-32 h-full min-w-0 rounded-2xl border border-[#2c2c2c] p-4 md:p-5 bg-[linear-gradient(#1c1c1c,#161616)] flex flex-col gap-3"
+      style={{ borderLeft: `3px solid ${v.color}` }}>
+      <div className="flex items-start gap-3 min-w-0">
+        {thumb
+          // eslint-disable-next-line @next/next/no-img-element -- external Open Library cover / Blob photo; next/image not worth it here
+          ? <img src={thumb} alt="" className={`${thumbSize} shrink-0 object-cover rounded-xl bg-card-bg`} />
+          : (
+            <span aria-hidden className={`${thumbSize} shrink-0 rounded-xl grid place-items-center text-3xl`}
+              style={{ background: `color-mix(in srgb, ${v.color} 18%, transparent)` }}>{v.icon}</span>
+          )}
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold leading-snug break-words">{item.title}</p>
+          {item.author && <p className="text-foreground/50 text-sm break-words">{item.author}</p>}
+          <div className="flex flex-wrap items-center gap-1.5 mt-2">
+            <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${avail.cls}`}
+              title={`${item.availableCount} of ${item.totalCount} available`}>
+              <span aria-hidden>{avail.icon}</span>{avail.word}
+              <span className="font-medium text-foreground/60 tabular-nums">· {avail.detail}</span>
+            </span>
+            {item.myLoan && <CountdownChip label="Due" date={new Date(item.myLoan.dueAt)} now={nowMs} pastTone="overdue" />}
+          </div>
+        </div>
       </div>
+      {item.description && <p className="text-foreground/55 text-sm line-clamp-2 break-words">{item.description}</p>}
+
+      {(canCheckout || item.myLoan || photoButtons) && (
+        <div className="mt-auto flex flex-wrap items-center gap-2">
+          {isEquip && (item.availableCount > 0 || item.myLoan) && (
+            <label className="inline-flex items-center gap-1.5 text-xs text-foreground/50">
+              <span aria-hidden>🔎</span>Condition
+              <Select value={cond} onChange={e => setCond(e.target.value)} className="w-auto! px-2! py-1.5! text-sm">
+                {CONDITIONS.map(c => <option key={c} value={c}>{c}</option>)}
+              </Select>
+            </label>
+          )}
+          {canCheckout && (
+            <Button disabled={pending} className={TAP}
+              onClick={() => run(() => checkoutAction(item.id, item.title, item.category, isEquip ? { conditionOut: cond as Condition } : undefined))}>
+              <span aria-hidden>📥</span>Check out
+            </Button>
+          )}
+          {item.myLoan && (
+            <>
+              <Button disabled={pending} className={TAP}
+                onClick={() => run(() => returnAction(item.myLoan!.loanId, isEquip ? { conditionIn: cond as Condition } : undefined))}>
+                <span aria-hidden>↩️</span>Return
+              </Button>
+              <Button variant="secondary" disabled={pending} className={TAP} onClick={() => run(() => renewAction(item.myLoan!.loanId))}>
+                <span aria-hidden>🔁</span>Renew
+              </Button>
+            </>
+          )}
+          {isEquip && !candidate && !item.photoUrl && (
+            <>
+              <Button variant="secondary" disabled={uploading} className={TAP} onClick={() => cameraRef.current?.click()}><span aria-hidden>📷</span>Take photo</Button>
+              <Button variant="secondary" disabled={uploading} className={TAP} onClick={() => fileRef.current?.click()}><span aria-hidden>🖼️</span>Upload photo</Button>
+            </>
+          )}
+          {isEquip && isBoard && item.photoUrl && !candidate && (
+            <>
+              <Button variant="secondary" disabled={uploading} className={TAP} onClick={() => cameraRef.current?.click()}><span aria-hidden>📷</span>Take new photo</Button>
+              <Button variant="secondary" disabled={uploading} className={TAP} onClick={() => fileRef.current?.click()}><span aria-hidden>🖼️</span>Upload replacement</Button>
+              <Button variant="secondary" disabled={uploading} className={`${TAP} border-red-500/40! text-red-400!`}
+                onClick={() => run(() => removeItemPhotoAction(item.id))}><span aria-hidden>🗑️</span>Remove photo</Button>
+            </>
+          )}
+        </div>
+      )}
+      {/* Two inputs, not one: a single input can't reliably offer BOTH camera
+          and library across browsers (Android Chromium opens the gallery; with
+          `capture` it forces camera-only). So we give explicit buttons — the
+          camera input carries capture="environment", the library input has none.
+          On desktop both just open the file picker (capture is ignored), so the
+          pair is harmless there. */}
+      <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={onPick} />
+      <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onPick} />
       {candidate && (
-        <div className="mt-2">
+        <div className="flex items-center gap-3 flex-wrap">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={candidate.preview} alt="" className="w-28 h-20 object-cover rounded mb-2 bg-card-bg" />
-          <div className="flex gap-2">
-            <button disabled={uploading} onClick={confirmUpload} className="bg-accent hover:bg-accent-hover text-background px-4 py-1.5 rounded-full text-sm disabled:opacity-50">{uploading ? 'Uploading…' : 'Use this photo'}</button>
-            <button disabled={uploading} onClick={retake} className="border border-border px-4 py-1.5 rounded-full text-sm">Retake</button>
+          <img src={candidate.preview} alt="" className="w-20 h-20 object-cover rounded-xl bg-card-bg" />
+          <div className="flex gap-2 flex-wrap">
+            <Button disabled={uploading} className={TAP} onClick={confirmUpload}>
+              {uploading ? 'Uploading…' : <><span aria-hidden>✓</span>Use this photo</>}
+            </Button>
+            <Button variant="secondary" disabled={uploading} className={TAP} onClick={retake}><span aria-hidden>🔄</span>Retake</Button>
           </div>
         </div>
       )}
 
       {isBoard && (
-        <div className="mt-4 pt-4 border-t border-border/40 flex flex-wrap gap-2">
-          <button disabled={pending} onClick={() => run(() => addCopiesAction(item.id, 1, isEquip ? (cond as Condition) : undefined))}
-            className="border border-border px-4 py-1.5 rounded-full text-sm disabled:opacity-50">Add copy</button>
-          <button disabled={pending} onClick={() => setEditing(v => !v)}
-            className="border border-border px-4 py-1.5 rounded-full text-sm disabled:opacity-50">Edit</button>
-          <button disabled={pending || !item.archivableCopyId}
-            onClick={() => item.archivableCopyId && run(() => archiveCopyAction(item.archivableCopyId!))}
-            className="border border-border px-4 py-1.5 rounded-full text-sm disabled:opacity-50">Archive a copy</button>
+        <div className="pt-3 border-t border-border/40 flex flex-wrap items-center gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-widest text-foreground/40"><span aria-hidden>⚙️</span> Board</span>
+          <Button size="sm" variant="secondary" disabled={pending} className="min-h-9"
+            onClick={() => run(() => addCopiesAction(item.id, 1, isEquip ? (cond as Condition) : undefined))}>
+            <span aria-hidden>➕</span>Add copy
+          </Button>
+          <Button size="sm" variant="secondary" disabled={pending} className="min-h-9" aria-expanded={editing} onClick={() => setEditing(v => !v)}>
+            <span aria-hidden>✏️</span>Edit
+          </Button>
+          <Button size="sm" variant="secondary" disabled={pending || !item.archivableCopyId} className="min-h-9"
+            onClick={() => item.archivableCopyId && run(() => archiveCopyAction(item.archivableCopyId!))}>
+            <span aria-hidden>🗄️</span>Archive a copy
+          </Button>
         </div>
       )}
 
       {isBoard && editing && (
-        <div className="mt-3 space-y-2">
-          <input value={edit.title} onChange={e => setEdit({ ...edit, title: e.target.value })} placeholder="Title"
-            className="w-full rounded-xl border border-border bg-background/60 px-4 py-2 text-sm" />
+        <div className="space-y-2">
+          <Input value={edit.title} onChange={e => setEdit({ ...edit, title: e.target.value })} placeholder="Title" className="text-sm" />
           {!isEquip && (
             <>
-              <input value={edit.author} onChange={e => setEdit({ ...edit, author: e.target.value })} placeholder="Author"
-                className="w-full rounded-xl border border-border bg-background/60 px-4 py-2 text-sm" />
-              <input value={edit.isbn} onChange={e => setEdit({ ...edit, isbn: e.target.value })} placeholder="ISBN"
-                className="w-full rounded-xl border border-border bg-background/60 px-4 py-2 text-sm" />
+              <Input value={edit.author} onChange={e => setEdit({ ...edit, author: e.target.value })} placeholder="Author" className="text-sm" />
+              <Input value={edit.isbn} onChange={e => setEdit({ ...edit, isbn: e.target.value })} placeholder="ISBN" className="text-sm" />
             </>
           )}
-          <input value={edit.description} onChange={e => setEdit({ ...edit, description: e.target.value })} placeholder="Description"
-            className="w-full rounded-xl border border-border bg-background/60 px-4 py-2 text-sm" />
+          <Input value={edit.description} onChange={e => setEdit({ ...edit, description: e.target.value })} placeholder="Description" className="text-sm" />
           {isEquip && (
-            <input value={edit.notes} onChange={e => setEdit({ ...edit, notes: e.target.value })} placeholder="Notes"
-              className="w-full rounded-xl border border-border bg-background/60 px-4 py-2 text-sm" />
+            <Input value={edit.notes} onChange={e => setEdit({ ...edit, notes: e.target.value })} placeholder="Notes" className="text-sm" />
           )}
           {isEquip && (
-            <select value={edit.subcategory} onChange={e => setEdit({ ...edit, subcategory: e.target.value })} className="rounded-lg border border-border bg-background/60 px-2 py-1 text-sm">
+            <Select value={edit.subcategory} onChange={e => setEdit({ ...edit, subcategory: e.target.value })} className="text-sm">
               {EQUIPMENT_SUBCATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
-            </select>
+            </Select>
           )}
           <div className="flex gap-2">
-            <button disabled={pending} onClick={saveEdit}
-              className="bg-accent hover:bg-accent-hover text-background font-medium px-4 py-1.5 rounded-full text-sm disabled:opacity-50">Save</button>
-            <button disabled={pending} onClick={() => setEditing(false)}
-              className="border border-border px-4 py-1.5 rounded-full text-sm disabled:opacity-50">Cancel</button>
+            <Button disabled={pending} className={TAP} onClick={saveEdit}>Save</Button>
+            <Button variant="secondary" disabled={pending} className={TAP} onClick={() => setEditing(false)}>Cancel</Button>
           </div>
         </div>
       )}
 
-      {err && <p className="mt-2 text-sm text-red-400">{err}</p>}
-    </div>
+      {err && <p className="text-sm text-red-400"><span aria-hidden>⚠️ </span>{err}</p>}
+    </article>
   )
 }

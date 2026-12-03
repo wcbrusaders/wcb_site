@@ -65,3 +65,24 @@ describe('NEUTRAL_VISUAL', () => {
     assertWellFormed(NEUTRAL_VISUAL)
   })
 })
+
+import { EQUIPMENT_SUBCATEGORIES } from '@/lib/lending'
+import { equipmentCategoryVisual, lendingVisual, BOOK_VISUAL } from './category-visuals'
+
+describe('lending visuals', () => {
+  it('every equipment subcategory has its own well-formed visual, labelled with its name', () => {
+    for (const c of EQUIPMENT_SUBCATEGORIES) {
+      const v = equipmentCategoryVisual(c)
+      assertWellFormed(v)
+      expect(v.label).toBe(c)
+    }
+  })
+  it('unknown / null subcategory falls back to Other (mirrors groupBySubcategory)', () => {
+    expect(equipmentCategoryVisual('nope').label).toBe('Other')
+    expect(equipmentCategoryVisual(null).label).toBe('Other')
+  })
+  it('lendingVisual: books share one visual, equipment by subcategory', () => {
+    expect(lendingVisual({ category: 'book', subcategory: 'Cleaning' })).toBe(BOOK_VISUAL)
+    expect(lendingVisual({ category: 'equipment', subcategory: 'Cleaning' }).icon).toBe('🧼')
+  })
+})

@@ -2,6 +2,7 @@
 import { useState, useTransition, type ChangeEvent } from 'react'
 import { addTitleAction } from '@/app/members/_actions/lending-actions'
 import { EQUIPMENT_SUBCATEGORIES, type Condition } from '@/lib/lending'
+import { Button, Field, Input, Select } from '@/components/ui'
 
 type FormState = {
   title: string
@@ -16,47 +17,75 @@ type FormState = {
 
 const INITIAL: FormState = { title: '', author: '', isbn: '', description: '', notes: '', copies: 1, initialCondition: 'New', subcategory: 'Other' }
 
-export function AddTitleForm({ category }: { category: 'book' | 'equipment' }) {
+// "Add a book / add gear" — open contribution (any member). Collapsed behind a header button
+// (same pattern as AddCompetitionForm): the server-rendered page header is passed in as
+// `children` so the trigger sits beside it and the form opens below it. The submit path is
+// unchanged; the form stays open after an add so several items can be entered in a row.
+export function AddTitleForm({ category, children }: { category: 'book' | 'equipment'; children?: React.ReactNode }) {
   const [pending, start] = useTransition()
   const [f, setF] = useState<FormState>(INITIAL)
+  const [open, setOpen] = useState(false)
   const set = (k: keyof FormState) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value })
+  const noun = category === 'book' ? 'book' : 'gear'
   return (
-    <form className="rounded-2xl border border-border/50 bg-card-bg/20 p-6 mb-8 space-y-3"
-      onSubmit={(e) => {
-        e.preventDefault()
-        start(async () => {
-          await addTitleAction({
-            category, title: f.title, description: f.description || undefined,
-            author: category === 'book' ? (f.author || undefined) : undefined,
-            isbn: category === 'book' ? (f.isbn || undefined) : undefined,
-            notes: category === 'equipment' ? (f.notes || undefined) : undefined,
-            copies: Number(f.copies) || 1,
-            initialCondition: category === 'equipment' ? f.initialCondition : undefined,
-            subcategory: category === 'equipment' ? f.subcategory : undefined,
-          })
-          setF({ ...f, title: '', author: '', isbn: '', description: '', notes: '' })
-        })
-      }}>
-      <p className="text-accent uppercase text-sm font-medium">Add {category}</p>
-      <input required placeholder="Title" value={f.title} onChange={set('title')} className="w-full rounded-xl border border-border bg-background/60 px-4 py-2" />
-      {category === 'book' && <input placeholder="Author" value={f.author} onChange={set('author')} className="w-full rounded-xl border border-border bg-background/60 px-4 py-2" />}
-      {category === 'book' && <input placeholder="ISBN (for cover)" value={f.isbn} onChange={set('isbn')} className="w-full rounded-xl border border-border bg-background/60 px-4 py-2" />}
-      <input placeholder="Description" value={f.description} onChange={set('description')} className="w-full rounded-xl border border-border bg-background/60 px-4 py-2" />
-      {category === 'equipment' && <input placeholder="Notes" value={f.notes} onChange={set('notes')} className="w-full rounded-xl border border-border bg-background/60 px-4 py-2" />}
-      <div className="flex gap-3 items-center">
-        <label className="text-sm text-foreground/60"># copies <input type="number" min={1} value={f.copies} onChange={set('copies')} className="w-16 ml-2 rounded-lg border border-border bg-background/60 px-2 py-1" /></label>
-        {category === 'equipment' && (
-          <select value={f.initialCondition} onChange={set('initialCondition')} className="rounded-lg border border-border bg-background/60 px-2 py-1 text-sm">
-            {(['New', 'Good', 'Fair', 'Poor', 'Damaged'] as const).map(c => <option key={c}>{c}</option>)}
-          </select>
-        )}
-        {category === 'equipment' && (
-          <select value={f.subcategory} onChange={set('subcategory')} className="rounded-lg border border-border bg-background/60 px-2 py-1 text-sm">
-            {EQUIPMENT_SUBCATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
-          </select>
-        )}
+    <>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">{children}</div>
+        <Button size="sm" variant={open ? 'secondary' : 'primary'} className="shrink-0 mt-1 min-h-9" aria-expanded={open}
+          onClick={() => setOpen((o) => !o)}>
+          {open ? '✕ Close' : `+ Add ${noun}`}
+        </Button>
       </div>
-      <button disabled={pending} className="bg-accent hover:bg-accent-hover text-background font-medium px-5 py-2 rounded-full text-sm disabled:opacity-50">Add</button>
-    </form>
+
+      {open && (
+        <form className="rounded-2xl border border-[#2c2c2c] bg-[linear-gradient(#1c1c1c,#161616)] p-4 md:p-5 mb-8 -mt-2 space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault()
+            start(async () => {
+              await addTitleAction({
+                category, title: f.title, description: f.description || undefined,
+                author: category === 'book' ? (f.author || undefined) : undefined,
+                isbn: category === 'book' ? (f.isbn || undefined) : undefined,
+                notes: category === 'equipment' ? (f.notes || undefined) : undefined,
+                copies: Number(f.copies) || 1,
+                initialCondition: category === 'equipment' ? f.initialCondition : undefined,
+                subcategory: category === 'equipment' ? f.subcategory : undefined,
+              })
+              setF({ ...f, title: '', author: '', isbn: '', description: '', notes: '' })
+            })
+          }}>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Field label={category === 'book' ? '📖 Title' : '🧰 Name'}><Input required placeholder="Title" value={f.title} onChange={set('title')} /></Field>
+            {category === 'book' && <Field label="✍️ Author"><Input placeholder="Author" value={f.author} onChange={set('author')} /></Field>}
+            {category === 'book' && <Field label="🔢 ISBN"><Input placeholder="ISBN (for cover)" value={f.isbn} onChange={set('isbn')} /></Field>}
+            <Field label="📝 Description"><Input placeholder="Description" value={f.description} onChange={set('description')} /></Field>
+            {category === 'equipment' && <Field label="🗒️ Notes"><Input placeholder="Notes" value={f.notes} onChange={set('notes')} /></Field>}
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <Field label="# copies"><Input type="number" min={1} value={f.copies} onChange={set('copies')} /></Field>
+            {category === 'equipment' && (
+              <Field label="Condition">
+                <Select value={f.initialCondition} onChange={set('initialCondition')} className="text-sm">
+                  {(['New', 'Good', 'Fair', 'Poor', 'Damaged'] as const).map(c => <option key={c}>{c}</option>)}
+                </Select>
+              </Field>
+            )}
+            {category === 'equipment' && (
+              <div className="col-span-2">
+                <Field label="Category">
+                  <Select value={f.subcategory} onChange={set('subcategory')} className="text-sm">
+                    {EQUIPMENT_SUBCATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                  </Select>
+                </Field>
+              </div>
+            )}
+          </div>
+          <div className="flex gap-2 pt-1">
+            <Button disabled={pending} type="submit" className="min-h-11">Add</Button>
+            <Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+          </div>
+        </form>
+      )}
+    </>
   )
 }
