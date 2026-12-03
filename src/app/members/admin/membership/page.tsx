@@ -16,6 +16,8 @@ import { PendingMatchQueue, type PendingMatchRow } from '@/components/members/Pe
 import { PartnerComplete } from '@/components/members/PartnerComplete'
 import { DiscordNudgeButton } from '@/components/members/DiscordNudgeButton'
 import { SendSampleEmailsButton } from '@/components/members/SendSampleEmailsButton'
+import { RecentPayments } from '@/components/members/RecentPayments'
+import { buildRecentPayments, type RecentPayments as RecentPaymentsData } from '@/lib/membership/recent-payments'
 
 type PendingPayload = { email: string; amount: number; firstName?: string; lastName?: string }
 
@@ -62,6 +64,27 @@ async function loadPendingMatches(): Promise<PendingMatchRow[]> {
       createdAt: r.createdAt.toISOString(),
     }
   })
+}
+
+// Recent renewals/sign-ups (roster mirror) + the PayPal webhook's event log. Fail-soft: a missing
+// table or DB hiccup shows an empty panel rather than breaking the whole reports page.
+async function loadRecentPayments(): Promise<RecentPaymentsData> {
+  const now = new Date()
+  const since = new Date(now.getTime() - 120 * 86400000)
+  try {
+    const [members, events, resolved] = await Promise.all([
+      prisma.member.findMany({
+        where: { paymentDate: { gte: since } },
+        select: { name: true, tier: true, emailAddress: true, googleEmail: true, partnerEmail: true, paymentDate: true, joinDate: true, expires: true, membershipState: true },
+      }),
+      prisma.paymentEvent.findMany({ where: { createdAt: { gte: since } }, orderBy: { createdAt: 'desc' } }),
+      prisma.pendingMatch.findMany({ where: { resolvedAt: { not: null } }, select: { txnId: true } }),
+    ])
+    return buildRecentPayments(members, events, now, { resolvedTxnIds: new Set(resolved.map((r) => r.txnId)) })
+  } catch (e) {
+    console.error('recent payments: load failed', e instanceof Error ? e.message : String(e))
+    return buildRecentPayments([], [], now)
+  }
 }
 
 // Computes the current unlinked-member count for the Discord nudge button's
@@ -134,6 +157,7 @@ export default async function MembershipReportsPage() {
   const pendingMatches = await loadPendingMatches()
   const partnerPlaceholders = await findPartnerPlaceholders()
   const unlinkedCount = await loadUnlinkedCount()
+  const recentPayments = await loadRecentPayments()
   const k = r.kpis
   const g = r.growthSummary
 
@@ -202,6 +226,9 @@ export default async function MembershipReportsPage() {
           placeholders needing a partner name. Surfaced high because these are
           the "the Peter case" fixes: an unresolved queue leaves someone's
           payment/membership in limbo. */}
+      <SectionLabel icon="💳">Recent payments</SectionLabel>
+      <RecentPayments data={recentPayments} />
+
       <SectionLabel icon="🔎">Payments needing review</SectionLabel>
       <PendingMatchQueue items={pendingMatches} />
 
