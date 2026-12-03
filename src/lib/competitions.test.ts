@@ -1,6 +1,7 @@
 import { test, expect, describe } from 'vitest'
 import { vi } from 'vitest'
 import {
+  getMemberComp,
   mapsUrl, isPast, commitByDate, deliverByDate, podTotal, trackingUrl,
   listMemberComps, listPastComps, listOfficerComps, computeBannerItems,
   addCompetition, editCompetition, deleteCompetition, addEntry, editEntry, deleteEntry,
@@ -138,7 +139,16 @@ function db(comps: any[], entries: any[], members: any[] = [], shipments: any[] 
           contributions: contributions.filter((x) => x.competitionId === c.id),
         }))
       },
-      findUnique: async ({ where }: any) => findComp(where.id) ?? null,
+      findUnique: async ({ where, include }: any) => {
+        const c = findComp(where.id)
+        if (!c || !include) return c ?? null
+        return {
+          ...c,
+          entries: entries.filter((e) => e.competitionId === c.id),
+          shipments: shipments.filter((s) => s.competitionId === c.id),
+          contributions: contributions.filter((x) => x.competitionId === c.id),
+        }
+      },
       create: async ({ data }: any) => { const row = { id: 'newcomp', ...data }; comps.push(row); return row },
       update: async ({ where, data }: any) => { Object.assign(findComp(where.id), data); return findComp(where.id) },
       delete: async ({ where }: any) => { const i = comps.findIndex((c) => c.id === where.id); comps.splice(i, 1); return {} },
@@ -691,4 +701,44 @@ describe('editEntry allowlist + results', () => {
     expect(resultsOpen(ship, ship)).toBe(false)
     expect(resultsOpen(ship.toISOString(), AFTER)).toBe(true)
   })
+})
+
+// ── Detail page loader: one comp by id, active OR archived, same visibility rules as the list.
+describe('getMemberComp', () => {
+  const contribs = () => [{ id: 'x1', competitionId: 'c1', payerName: 'Pat Payer', amount: 15, createdAt: new Date('2026-09-02T00:00:00Z') }]
+  const entries = () => [entry({ id: 'e1', memberId: 'm1' }), entry({ id: 'e2', memberId: 'm2', beerName: 'Stout' })]
+  const members = [{ id: 'm1', name: 'Jordan' }, { id: 'm2', name: 'Peter' }]
+
+  test('returns null for an unknown id', async () => {
+    expect(await getMemberComp('nope', 'm1', { db: db([comp()], []), now: NOW })).toBeNull()
+  })
+
+  test('splits my entries from all entries (with names) and keeps the public total', async () => {
+    const c = (await getMemberComp('c1', 'm1', { db: db([comp()], entries(), members, [], contribs()), now: NOW }))!
+    expect(c.myEntries.map((e) => e.id)).toEqual(['e1'])
+    expect(c.allEntries.map((e) => `${e.memberName}:${e.beerName}`)).toEqual(['Jordan:Hazy', 'Peter:Stout'])
+    expect(c.contributionTotal).toBe(15)
+  })
+
+  test('contributor names are board-only (stripped in the data layer for members)', async () => {
+    const member = (await getMemberComp('c1', 'm1', { db: db([comp()], entries(), members, [], contribs()), now: NOW }))!
+    expect(member.contributions).toEqual([])
+    const board = (await getMemberComp('c1', 'm1', { db: db([comp()], entries(), members, [], contribs()), now: NOW, isBoard: true }))!
+    expect(board.contributions.map((x) => x.payerName)).toEqual(['Pat Payer'])
+  })
+
+  test('works for an archived comp (isPast true)', async () => {
+    const c = (await getMemberComp('old', 'm1', { db: db(histComps(), histEntries(), histMembers), now: HIST_NOW }))!
+    expect(c.isPast).toBe(true)
+    expect(c.allEntries).toHaveLength(2)
+  })
+})
+
+test('listMyEntries carries registered/bottled + the comp club-shipment rollup', async () => {
+  const comps = [comp({ id: 'c1' }), comp({ id: 'c2', name: 'Other' })]
+  const es = [entry({ id: 'e1', competitionId: 'c1', registered: true, bottled: true }), entry({ id: 'e2', competitionId: 'c2', registered: false })]
+  const ships = [{ id: 's1', competitionId: 'c1', carrier: 'UPS', tracking: '1Z', shippedAt: new Date('2026-09-05T00:00:00Z'), deliveryStatus: 'delivered', deliveredAt: new Date('2026-09-07T00:00:00Z') }]
+  const mine = await listMyEntries('m1', { db: db(comps, es, [], ships), now: NOW })
+  expect(mine.find((e) => e.entryId === 'e1')).toMatchObject({ registered: true, bottled: true, compShipped: true, compDelivered: true })
+  expect(mine.find((e) => e.entryId === 'e2')).toMatchObject({ registered: false, bottled: false, compShipped: false, compDelivered: false })
 })

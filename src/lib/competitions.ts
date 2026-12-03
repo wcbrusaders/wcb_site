@@ -153,6 +153,23 @@ function entryView(e: any, memberName: string | null): CompEntryView {
   }
 }
 
+// Shape one comp row (with entries/shipments/contributions included) into the member view.
+// The per-comp contribution TOTAL is public (contributionTotal), but the contributor LIST
+// (payer names) is board-only. It is withheld HERE in the data layer — hiding it only in the
+// UI would still ship the names into every member's client bundle (RSC props are serialized
+// to the browser).
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- same untyped row shape toCompView takes
+function memberCompView(c: any, memberId: string, isBoard: boolean, names: Map<string, string | null>, now: Date): MemberCompView {
+  const base = toCompView(c, now)
+  return {
+    ...base,
+    contributions: isBoard ? base.contributions : [],
+    myEntries: (c.entries ?? []).filter((e: any) => e.memberId === memberId).map((e: any) => entryView(e, null)),
+    // Every entrant, with resolved names — visible to all logged-in members.
+    allEntries: (c.entries ?? []).map((e: any) => entryView(e, names.get(e.memberId) ?? null)),
+  }
+}
+
 export async function listMemberComps(memberId: string, deps: { db?: typeof prisma; now?: Date; isBoard?: boolean } = {}): Promise<MemberCompView[]> {
   const db = deps.db ?? prisma
   const now = deps.now ?? new Date()
@@ -161,21 +178,17 @@ export async function listMemberComps(memberId: string, deps: { db?: typeof pris
   // Resolve entrant names once across all comps for the shared "who entered" list.
   const allIds = (comps as any[]).flatMap((c) => (c.entries ?? []).map((e: any) => e.memberId))
   const names = await memberNames(db, allIds)
-  return (comps as any[]).map((c) => {
-   const base = toCompView(c, now)
-   return {
-    ...base,
-    // The per-comp contribution TOTAL is public (base.contributionTotal), but
-    // the contributor LIST (payer names) is board-only. Withhold it for
-    // non-board viewers HERE in the data layer — hiding it only in the UI
-    // would still ship the names into every member's client bundle (RSC props
-    // are serialized to the browser).
-    contributions: isBoard ? base.contributions : [],
-    myEntries: (c.entries ?? []).filter((e: any) => e.memberId === memberId).map((e: any) => entryView(e, null)),
-    // Every entrant, with resolved names — visible to all logged-in members.
-    allEntries: (c.entries ?? []).map((e: any) => entryView(e, names.get(e.memberId) ?? null)),
-   }
-  })
+  return (comps as any[]).map((c) => memberCompView(c, memberId, isBoard, names, now))
+}
+
+/** One comp (active OR archived) for the detail page; null if the id doesn't exist. Same visibility rules as listMemberComps. */
+export async function getMemberComp(id: string, memberId: string, deps: { db?: typeof prisma; now?: Date; isBoard?: boolean } = {}): Promise<MemberCompView | null> {
+  const db = deps.db ?? prisma
+  const now = deps.now ?? new Date()
+  const c = await db.competition.findUnique({ where: { id }, include: { entries: true, shipments: true, contributions: true } })
+  if (!c) return null
+  const names = await memberNames(db, c.entries.map((e) => e.memberId))
+  return memberCompView(c, memberId, deps.isBoard ?? false, names, now)
 }
 
 export type PastCompView = CompetitionView & { allEntries: CompEntryView[] }
@@ -198,6 +211,9 @@ export type MyEntryView = {
   entryId: string; compId: string; compName: string; homepageUrl: string
   shippingDeadline: Date; resultsDate: Date | null; isPast: boolean
   beerName: string; style: string; channel: EntryChannel
+  registered: boolean; bottled: boolean
+  // Club-shipment rollup for this entry's comp (drives the "Shipped" step of the status trail).
+  compShipped: boolean; compDelivered: boolean
   result: string | null; score: number | null
 }
 
@@ -205,18 +221,23 @@ export type MyEntryView = {
 export async function listMyEntries(memberId: string, deps: { db?: typeof prisma; now?: Date } = {}): Promise<MyEntryView[]> {
   const db = deps.db ?? prisma
   const now = deps.now ?? new Date()
-  const comps = (await db.competition.findMany({ include: { entries: true } }) as any[])
+  const comps = (await db.competition.findMany({ include: { entries: true, shipments: true } }) as any[])
   const when = (c: any) => (c.resultsDate ?? c.shippingDeadline).getTime()
   return comps
     .sort((a, b) => when(b) - when(a))
-    .flatMap((c) => (c.entries ?? [])
+    .flatMap((c) => {
+      const ship = rollupShipments(c.shipments ?? [])
+      return (c.entries ?? [])
       .filter((e: any) => e.memberId === memberId)
       .map((e: any) => ({
         entryId: e.id, compId: c.id, compName: c.name, homepageUrl: c.homepageUrl,
         shippingDeadline: c.shippingDeadline, resultsDate: c.resultsDate ?? null, isPast: isArchived(c.resultsDate ?? null, now),
         beerName: e.beerName, style: e.style, channel: e.channel as EntryChannel,
+        registered: !!e.registered, bottled: !!e.bottled,
+        compShipped: ship.shippedAt != null, compDelivered: ship.deliveryStatus === 'delivered',
         result: e.result ?? null, score: e.score ?? null,
-      })))
+      }))
+    })
 }
 
 export async function listOfficerComps(deps: { db?: typeof prisma; now?: Date } = {}): Promise<OfficerCompView[]> {

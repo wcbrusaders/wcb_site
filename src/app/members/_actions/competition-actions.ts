@@ -19,7 +19,8 @@ async function requireBoard() {
   if (!m.isBoard) throw new Error('forbidden')
   return m
 }
-function revalidateComps() { revalidatePath('/members/competitions'); revalidatePath('/members') }
+// 'layout' scope revalidates the list AND every /members/competitions/[id] detail page.
+function revalidateComps() { revalidatePath('/members/competitions', 'layout'); revalidatePath('/members') }
 
 export async function addCompetitionAction(input: NewCompetitionInput) {
   const { memberId } = await requireMember()

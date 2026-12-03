@@ -1,0 +1,73 @@
+import Link from 'next/link'
+import { redirect, notFound } from 'next/navigation'
+import { auth } from '@/lib/auth'
+import { getMemberComp, listMyEntries, resultsOpen } from '@/lib/competitions'
+import { pastBeerChips } from '@/lib/comp-format'
+import { buildDonateUrl } from '@/lib/paypal-donate-url'
+import { SectionLabel } from '@/components/ui'
+import { CompHero } from '@/components/members/comps/CompHero'
+import { MyBeers } from '@/components/members/comps/MyBeers'
+import { ShippingPanel } from '@/components/members/comps/ShippingPanel'
+import { ChipInPanel } from '@/components/members/comps/ChipInPanel'
+import { WhoEntered } from '@/components/members/comps/WhoEntered'
+
+export const dynamic = 'force-dynamic'
+
+// One competition: hero (next step + timeline) → your beers → getting it there → chip in →
+// who entered. Works for active AND archived comps.
+export default async function CompetitionDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const session = await auth()
+  if (!session?.user?.memberId) redirect('/login')
+  const memberId = session.user.memberId
+  const isBoard = !!session.user.isBoard
+
+  const { id } = await params
+  // isBoard gates the contributor LIST (payer names) in the data layer; members get the total only.
+  const [comp, mine] = await Promise.all([getMemberComp(id, memberId, { isBoard }), listMyEntries(memberId)])
+  if (!comp) notFound()
+  // "Re-enter one of yours" chips: my beers from OTHER comps, newest first, primitives only.
+  const pastBeers = pastBeerChips(mine.filter((e) => e.compId !== comp.id))
+
+  const now = new Date()
+  const canReport = resultsOpen(comp.shippingDeadline, now)
+  const showShipping = comp.shipments.length > 0 || comp.allEntries.some((e) => e.channel === 'club_ship')
+  const showChipIn = !comp.isPast || comp.contributionTotal > 0
+  // The club PayPal merchant id is a SERVER env var; build the URL here and pass only the string.
+  // Unset env still yields a URL (empty business) rather than crashing the page.
+  const donateUrl = buildDonateUrl({ merchantId: process.env.CLUB_PAYPAL_MERCHANT_ID ?? '', compId: comp.id, compName: comp.name })
+
+  return (
+    <div className="max-w-3xl mx-auto px-4 md:px-6 py-8">
+      <Link href={comp.isPast ? '/members/competitions?tab=results' : '/members/competitions'} className="text-sm text-foreground/50 hover:text-accent">← Competitions</Link>
+      <div className="mt-3">
+        <CompHero comp={comp} viewerIsBoard={isBoard} viewerId={memberId} nowMs={now.getTime()} />
+      </div>
+
+      <section id="your-beers" className="scroll-mt-24 mt-10">
+        <SectionLabel icon="🍺">Your beers{comp.myEntries.length ? ` · ${comp.myEntries.length}` : ''}</SectionLabel>
+        <MyBeers compId={comp.id} homepageUrl={comp.homepageUrl || null} pastBeers={pastBeers} entries={comp.myEntries} isPast={comp.isPast} canReport={canReport}
+          shipped={comp.shippedAt != null} delivered={comp.deliveryStatus === 'delivered'} />
+      </section>
+
+      {showShipping && (
+        <section className="mt-10">
+          <SectionLabel icon="🚚">Getting it there</SectionLabel>
+          <ShippingPanel comp={comp} viewerIsBoard={isBoard} />
+        </section>
+      )}
+
+      {showChipIn && (
+        <section className="mt-10">
+          <SectionLabel icon="💸">Chip in for shipping</SectionLabel>
+          <ChipInPanel total={comp.contributionTotal} contributions={comp.contributions} donateUrl={donateUrl}
+            viewerIsBoard={isBoard} showButton={!comp.isPast} />
+        </section>
+      )}
+
+      <section className="mt-10">
+        <SectionLabel icon="👥">Who entered</SectionLabel>
+        <WhoEntered entries={comp.allEntries} viewerIsBoard={isBoard} viewerId={memberId} canReport={canReport} />
+      </section>
+    </div>
+  )
+}
