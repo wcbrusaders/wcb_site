@@ -497,7 +497,11 @@ export async function readMembersForMatching(deps: ReadForMatchingDeps = {}): Pr
       // rather than resetting to a flat 365 days from today.
       const expires = cell(headers, row, 'Expires') || null
 
-      out.push({ rowNumber: i + 1, tab, name, emails: uniqueEmails, expires, paymentEmails })
+      const ownEmails = [...new Set([...splitEmails(email), ...splitEmails(google), ...splitEmails(paymentEmails)])]
+      const partnerEmails = [...new Set([...splitEmails(partner), ...splitEmails(cell(headers, row, 'Partner Google Email'))])]
+      const tier = cell(headers, row, 'Tier') || null
+
+      out.push({ rowNumber: i + 1, tab, name, emails: uniqueEmails, expires, paymentEmails, ownEmails, partnerEmails, tier })
     }
     return out
   }

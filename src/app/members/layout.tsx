@@ -4,6 +4,7 @@ import { SiteHeader } from '@/components/SiteHeader'
 import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/db'
 import { normalizeEmail, isAccessBlockedNow } from '@/lib/roster'
+import { findMemberByEmail } from '@/lib/member-lookup'
 
 // SiteHeader renders ONLY on members pages. Non-members pages (/, /login, /bot)
 // have their own headers, so the global header lived in the root layout before
@@ -26,10 +27,7 @@ export default async function MembersLayout({ children }: { children: React.Reac
     const email = session?.user?.email
     if (email) {
       const e = normalizeEmail(email)
-      const member = await prisma.member.findFirst({
-        where: { OR: [{ emailAddress: e }, { googleEmail: e }] },
-        select: { status: true, statusUntil: true },
-      })
+      const member = await findMemberByEmail(prisma, e, { status: true, statusUntil: true })
       if (isAccessBlockedNow(member?.status, member?.statusUntil, new Date())) {
         redirect('/members/suspended')
       }

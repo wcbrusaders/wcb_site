@@ -13,6 +13,7 @@ export function formatTenure(joinDate: Date | null, now: Date = new Date()): str
 
 import { prisma } from './db'
 import { normalizeEmail } from './roster'
+import { findMemberByEmail } from '@/lib/member-lookup'
 
 export type DashboardRecord = {
   name: string | null; tier: string | null; current: boolean; isBoard: boolean
@@ -26,12 +27,9 @@ export async function getMemberDashboard(
 ): Promise<DashboardRecord | null> {
   const db = deps.db ?? prisma
   const e = normalizeEmail(email)
-  const m = await db.member.findFirst({
-    where: { OR: [{ emailAddress: e }, { googleEmail: e }] },
-    select: {
-      name: true, tier: true, current: true, isBoard: true, expires: true,
-      joinDate: true, paymentDate: true, partnerEmail: true, resourceAccess: true,
-    },
+  const m = await findMemberByEmail(db, e, {
+    name: true, tier: true, current: true, isBoard: true, expires: true,
+    joinDate: true, paymentDate: true, partnerEmail: true, resourceAccess: true,
   })
   return m ?? null
 }

@@ -27,8 +27,8 @@ const ROW = { name: 'Jane', tier: 'Full', current: true, isBoard: false, expires
 
 test('getMemberDashboard: hit returns the record, matching on emailAddress OR googleEmail', async () => {
   const db = { member: { findFirst: async ({ where }: any) => {
-    const or = where.OR
-    return (or[0].emailAddress === 'jane@x.com' || or[1].googleEmail === 'jane@x.com') ? ROW : null
+    // findMemberByEmail queries each column separately: own Email Address, then Google Email.
+    return where.OR.some((c: any) => c.emailAddress === 'jane@x.com' || c.googleEmail === 'jane@x.com') ? ROW : null
   } } } as any
   const r = await getMemberDashboard('  Jane@X.com ', { db }) // normalization exercised
   expect(r?.tier).toBe('Full')

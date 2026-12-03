@@ -65,9 +65,20 @@ test('resolveSessionMember falls back to most recently updated when both current
   const e = 'p@x.com'
   const db = fakeDb([
     { id: 'old', emailAddress: e, current: true, updatedAt: new Date('2025-01-01') },
-    { id: 'new', googleEmail: e, current: true, updatedAt: new Date('2026-01-01') },
+    { id: 'new', emailAddress: e, current: true, updatedAt: new Date('2026-01-01') },
   ])
   expect((await resolveSessionMember(e, { db }))?.id).toBe('new')
+})
+
+test("resolveSessionMember: a row's own Email Address beats another current row's Google Email", async () => {
+  // Dual pair: the partner's address was typed into the payer's Google Email column. The partner
+  // must sign in as themselves, not as the payer — even if the payer's row was updated more recently.
+  const e = 'dad@x.com'
+  const db = fakeDb([
+    { id: 'son', googleEmail: e, current: true, updatedAt: new Date('2026-12-01') },
+    { id: 'dad', emailAddress: e, current: true, updatedAt: new Date('2026-08-01') },
+  ])
+  expect((await resolveSessionMember(e, { db }))?.id).toBe('dad')
 })
 
 test('resolveSessionMember single match returns it', async () => {
