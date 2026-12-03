@@ -2,7 +2,7 @@ import { Resend } from 'resend'
 
 type Tier = 'Single' | 'Couple'
 
-type WelcomeVars = { firstName: string; tier: Tier; expiration: string }
+type WelcomeVars = { firstName: string; tier: Tier; expiration: string; note?: string }
 type RenewalVars = { firstName: string; tier: Tier; expiration: string; daysCredited?: number }
 type ReminderVars = {
   firstName: string
@@ -55,6 +55,17 @@ function footerWithUnsubscribe(unsubscribeUrl: string): string {
 `
 }
 
+function escapeHtml(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+}
+
+/** Optional board-written note (e.g. on a re-sent welcome), shown under the greeting. Plain text in, escaped. */
+function noteBlock(note?: string): string {
+  const t = (note ?? '').trim()
+  if (!t) return ''
+  return `<p class="note" style="background:#fff7ed;border-left:4px solid #d97706;padding:10px 14px;margin:16px 0">${escapeHtml(t).replace(/\n/g, '<br>')}</p>\n`
+}
+
 function shell(headerHtml: string, bodyHtml: string): string {
   return `<!DOCTYPE html>
 <html><head><meta charset="UTF-8"><style>${SHARED_STYLE}</style></head><body>
@@ -69,7 +80,7 @@ export function renderWelcome(v: WelcomeVars): Rendered {
   const html = shell(
     '<h1>\u{1F37A} Welcome to Wake County Brusaders!</h1>',
     `<p>Hey ${v.firstName}!</p>
-<p>Welcome to Wake County Brusaders — we're excited to have you in the brewing community.</p>
+${noteBlock(v.note)}<p>Welcome to Wake County Brusaders — we're excited to have you in the brewing community.</p>
 <div class="details">
 <strong>Your Membership:</strong><br>
 Type: ${tier}<br>

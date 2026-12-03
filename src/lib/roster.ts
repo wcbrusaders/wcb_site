@@ -225,7 +225,8 @@ export async function fetchPayments(deps: FetchPaymentsDeps = {}): Promise<Payme
 export async function fetchRosterRowByEmail(email: string): Promise<MemberRecord | null> {
   const target = normalizeEmail(email)
   const rows = await fetchAllRosterRows()
-  return rows.find((m) => m.emailAddress === target || m.googleEmail === target) ?? null
+  // A row's own Email Address wins over another row's Google Email (see member-lookup.ts).
+  return rows.find((m) => m.emailAddress === target) ?? rows.find((m) => m.googleEmail === target) ?? null
 }
 
 const ACCESS_GROUP = process.env.MEMBER_ACCESS_GROUP_EMAIL

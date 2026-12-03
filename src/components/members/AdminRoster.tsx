@@ -2,6 +2,7 @@
 import { useState, useTransition } from 'react'
 import { setSecondaryEmailAction, setPartnerAction } from '@/app/members/admin/_actions/admin-actions'
 import { recordStrikeAction } from '@/app/members/admin/_actions/enforcement-actions'
+import { resendWelcomeAction } from '@/app/members/admin/_actions/resend-welcome'
 
 const STRIKE_LEVELS: { label: string; value: string }[] = [
   { label: 'Correction', value: 'correction' },
@@ -29,6 +30,8 @@ function MemberRow({ m }: { m: Row }) {
   const [partner, setPartner] = useState('')
   const [strikeLevel, setStrikeLevel] = useState('correction')
   const [strikeReason, setStrikeReason] = useState('')
+  const [welcomeOpen, setWelcomeOpen] = useState(false)
+  const [welcomeNote, setWelcomeNote] = useState('')
 
   function run(fn: () => Promise<{ ok: boolean; reason?: string }>, okMsg: string) {
     setMsg(null)
@@ -73,6 +76,29 @@ function MemberRow({ m }: { m: Row }) {
           }, 'Strike recorded.')}
           className="border border-accent/40 text-accent px-3 py-1 rounded-full text-sm disabled:opacity-50">Record strike</button>
       </div>
+      {m.current && m.email.includes('@') && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border/40 pt-2">
+          {!welcomeOpen ? (
+            <button onClick={() => setWelcomeOpen(true)} className="border border-border px-3 py-1 rounded-full text-sm">✉️ Resend welcome email</button>
+          ) : (
+            <>
+              <input value={welcomeNote} onChange={(e) => setWelcomeNote(e.target.value)} maxLength={600}
+                placeholder="note at the top (optional)" className="flex-1 min-w-[16rem] rounded-lg border border-border bg-background/60 px-3 py-1 text-sm" />
+              <button disabled={pending}
+                onClick={() => {
+                  if (!window.confirm(`Send the welcome email to ${m.name} (${m.email})?`)) return
+                  run(async () => {
+                    const r = await resendWelcomeAction(m.email, welcomeNote)
+                    if (r.ok) { setWelcomeOpen(false); setWelcomeNote('') }
+                    return r
+                  }, `Welcome email sent to ${m.email}.`)
+                }}
+                className="border border-accent/40 text-accent px-3 py-1 rounded-full text-sm disabled:opacity-50">Send</button>
+              <button onClick={() => setWelcomeOpen(false)} className="text-sm text-foreground/50 px-2">Cancel</button>
+            </>
+          )}
+        </div>
+      )}
       {msg && <p className="mt-2 text-sm text-foreground/70">{msg}</p>}
     </div>
   )
