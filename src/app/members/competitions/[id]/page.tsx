@@ -10,6 +10,7 @@ import { MyBeers } from '@/components/members/comps/MyBeers'
 import { ShippingPanel } from '@/components/members/comps/ShippingPanel'
 import { ChipInPanel } from '@/components/members/comps/ChipInPanel'
 import { WhoEntered } from '@/components/members/comps/WhoEntered'
+import { provenanceFor } from '@/lib/results-scan/findings'
 
 export const dynamic = 'force-dynamic'
 
@@ -27,6 +28,8 @@ export default async function CompetitionDetailPage({ params }: { params: Promis
   if (!comp) notFound()
   // "Re-enter one of yours" chips: my beers from OTHER comps, newest first, primitives only.
   const pastBeers = pastBeerChips(mine.filter((e) => e.compId !== comp.id))
+  // entryId → results page, for medals that came from the results check ("🔎 Found on results page ↗").
+  const foundOn = await provenanceFor(comp.myEntries.filter((e) => e.result).map((e) => e.id)).catch(() => ({}))
 
   const now = new Date()
   const canReport = resultsOpen(comp.shippingDeadline, now)
@@ -45,7 +48,7 @@ export default async function CompetitionDetailPage({ params }: { params: Promis
 
       <section id="your-beers" className="scroll-mt-24 mt-10">
         <SectionLabel icon="🍺">Your beers{comp.myEntries.length ? ` · ${comp.myEntries.length}` : ''}</SectionLabel>
-        <MyBeers compId={comp.id} homepageUrl={comp.homepageUrl || null} pastBeers={pastBeers} entries={comp.myEntries} isPast={comp.isPast} canReport={canReport}
+        <MyBeers compId={comp.id} homepageUrl={comp.homepageUrl || null} pastBeers={pastBeers} entries={comp.myEntries} isPast={comp.isPast} canReport={canReport} foundOn={foundOn}
           shipped={comp.shippedAt != null} delivered={comp.deliveryStatus === 'delivered'} />
       </section>
 

@@ -178,9 +178,46 @@ model Competition {
   shipments            Shipment[]
   entries              CompEntry[]
   contributions        Contribution[]
+  // Results auto-check (daily results-scan cron). resultsUrl = rare board override set from
+  // the Results inbox; the scanner otherwise reads homepageUrl (query stripped).
+  // resultsCheckStatus: 'pending' | 'found' | 'none' | 'manual'; resultsCheckReason (manual
+  // only): 'login' | 'pdf' | 'no_table' | 'fetch_error'.
+  resultsUrl           String?
+  resultsCheckStatus   String?
+  resultsCheckReason   String?
+  resultsCheckedAt     DateTime?
+  findings             ResultFinding[]
   createdAt            DateTime    @default(now())
   updatedAt            DateTime    @updatedAt
   @@index([shippingDeadline])
+}
+
+// One club row found on a comp's results page by the results scanner. A finding NEVER
+// counts as a medal by itself: CompEntry.result is only written when a member confirms
+// ("That's mine") or the board assigns it. status: 'suggested' (matched to a member,
+// awaiting them) | 'confirmed' | 'dismissed' (board: not ours) | 'unresolved' (board inbox).
+model ResultFinding {
+  id                 String      @id @default(cuid())
+  competitionId      String
+  competition        Competition @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  place              String      // raw, as on the page; Best of Show rows are prefixed "BOS "
+  result             String      // 'gold' | 'silver' | 'bronze' | 'hm' | 'bos'
+  brewerName         String      // as on the page
+  beerName           String
+  style              String
+  clubText           String
+  sourceUrl          String
+  matchedMemberId    String?
+  matchedEntryId     String?
+  // A member who said "Not mine" — never re-suggested to them / preselected for them.
+  rejectedByMemberId String?
+  status             String      @default("unresolved")
+  createdAt          DateTime    @default(now())
+  resolvedAt         DateTime?
+  resolvedBy         String?     // memberId of who confirmed/assigned/dismissed
+  @@unique([competitionId, brewerName, beerName, style, place])
+  @@index([matchedMemberId, status])
+  @@index([status])
 }
 
 // One row per club-shipped package for a Competition. Officer-set,
