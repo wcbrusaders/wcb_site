@@ -1,4 +1,5 @@
 import type { EntryChannel } from '@/lib/competitions'
+import { mergeEntriesWithFound, rowMedal, type FoundMedalView } from '@/lib/found-medals'
 
 export type BadgeVariant = 'club' | 'self' | 'drop' | 'reg' | 'unreg' | 'neutral'
 
@@ -224,33 +225,45 @@ export const NEXT_CAPTION: Record<NextActionKind, string> = {
 
 // ── Club medal wall (Results tab) ─────────────────────────────────────────────
 const PODIUM_ORDER = ['bos', 'gold', 'silver', 'bronze']
-export type MedalLeader = { memberId: string; name: string | null; medals: string[] }
+/** medals = confirmed + found (both count); found = the subset still awaiting the owner's confirm. */
+export type MedalLeader = { memberId: string; name: string | null; medals: string[]; found: string[] }
+export type ClubMedalStats = { medals: number; golds: number; compsEntered: number; leaders: MedalLeader[]; awaiting: number; goldsAwaiting: number }
+type StatsEntry = { id: string; memberId: string; memberName: string | null; beerName: string; style: string; result: string | null; score: number | null }
+/**
+ * Club medal wall. Counts confirmed results AND found-awaiting-confirm medals (suggested
+ * findings, merged per comp via mergeEntriesWithFound so a medal never counts twice);
+ * `awaiting` / `goldsAwaiting` / leader.found say how many of those are still unconfirmed.
+ */
 export function clubMedalStats(
-  comps: { id: string; allEntries: { memberId: string; memberName: string | null; result: string | null }[] }[],
-): { medals: number; golds: number; compsEntered: number; leaders: MedalLeader[] } {
+  comps: { id: string; allEntries: StatsEntry[]; found?: FoundMedalView[] }[],
+): ClubMedalStats {
   const seen = new Set<string>()
   const byMember = new Map<string, MedalLeader>()
-  let medals = 0, golds = 0, compsEntered = 0
+  let medals = 0, golds = 0, compsEntered = 0, awaiting = 0, goldsAwaiting = 0
   for (const c of comps) {
     if (seen.has(c.id)) continue
     seen.add(c.id)
-    if (c.allEntries.length > 0) compsEntered++
-    for (const e of c.allEntries) {
-      if (!isMedal(e.result)) continue
+    const rows = mergeEntriesWithFound(c.allEntries, c.found ?? [])
+    if (rows.length > 0) compsEntered++
+    for (const r of rows) {
+      const { result, found } = rowMedal(r)
+      if (!isMedal(result)) continue
       medals++
-      if (e.result === 'gold') golds++
-      const m = byMember.get(e.memberId) ?? { memberId: e.memberId, name: e.memberName, medals: [] }
-      m.medals.push(e.result!)
-      byMember.set(e.memberId, m)
+      if (result === 'gold') golds++
+      if (found) { awaiting++; if (result === 'gold') goldsAwaiting++ }
+      const m = byMember.get(r.memberId) ?? { memberId: r.memberId, name: r.memberName, medals: [], found: [] }
+      ;(found ? m.found : m.medals).push(result!)
+      byMember.set(r.memberId, m)
     }
   }
   const rank = (r: string) => PODIUM_ORDER.indexOf(r)
+  const sort = (xs: string[]) => [...xs].sort((a, b) => rank(a) - rank(b))
+  const total = (m: MedalLeader) => m.medals.length + m.found.length
+  const top = (m: MedalLeader) => [...m.medals, ...m.found].filter((r) => r === 'bos' || r === 'gold').length
   const leaders = [...byMember.values()]
-    .map((m) => ({ ...m, medals: [...m.medals].sort((a, b) => rank(a) - rank(b)) }))
-    .sort((a, b) => b.medals.length - a.medals.length
-      || b.medals.filter((r) => r === 'bos' || r === 'gold').length - a.medals.filter((r) => r === 'bos' || r === 'gold').length
-      || (a.name ?? '').localeCompare(b.name ?? ''))
-  return { medals, golds, compsEntered, leaders }
+    .map((m) => ({ ...m, medals: sort(m.medals), found: sort(m.found) }))
+    .sort((a, b) => total(b) - total(a) || top(b) - top(a) || (a.name ?? '').localeCompare(b.name ?? ''))
+  return { medals, golds, compsEntered, leaders, awaiting, goldsAwaiting }
 }
 
 // ── "Re-enter one of yours" chips for the Add-a-beer flow ────────────────────

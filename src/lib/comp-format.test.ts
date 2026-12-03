@@ -226,7 +226,8 @@ describe('nextAction', () => {
 
 // ── clubMedalStats ─────────────────────────────────────────────────────────────
 describe('clubMedalStats', () => {
-  const e = (memberId: string, memberName: string | null, result: string | null) => ({ memberId, memberName, result })
+  let n = 0
+  const e = (memberId: string, memberName: string | null, result: string | null) => ({ id: `e${++n}`, memberId, memberName, beerName: `Beer ${n}`, style: 'S', result, score: null })
   test('counts podium medals only (HM/advanced excluded), golds, comps with entries; ranks leaders', () => {
     const s = clubMedalStats([
       { id: 'a', allEntries: [e('m1', 'Jordan', 'gold'), e('m2', 'Peter', 'silver'), e('m2', 'Peter', 'hm')] },
@@ -245,8 +246,33 @@ describe('clubMedalStats', () => {
     const c = { id: 'a', allEntries: [e('m1', 'Jordan', 'gold')] }
     expect(clubMedalStats([c, c])).toMatchObject({ medals: 1, golds: 1, compsEntered: 1 })
   })
+  test('found medals count (and say so) without double counting confirmed ones', () => {
+    const f = (id: string, memberId: string, result: string, over: Record<string, unknown> = {}) =>
+      ({ id, status: 'suggested', memberId, memberName: memberId === 'm1' ? 'Alex Sample' : 'Robin Test', result, beerName: `Found ${id}`, style: 'S', entryId: null, ...over })
+    const s = clubMedalStats([
+      { id: 'a', allEntries: [e('m1', 'Alex Sample', 'gold'), e('m2', 'Robin Test', null)], found: [
+        f('f1', 'm1', 'gold', { entryId: 'x-confirmed' }),   // standalone
+        f('f2', 'm2', 'silver', { entryId: undefined }),     // standalone
+        f('f3', 'm2', 'bronze', { status: 'dismissed' }),    // never shows
+      ] },
+      { id: 'b', allEntries: [], found: [f('f4', 'm2', 'gold')] }, // a found-only comp still counts as entered
+    ])
+    expect(s).toMatchObject({ medals: 4, golds: 3, compsEntered: 2, awaiting: 3, goldsAwaiting: 2 })
+    const robin = s.leaders.find((l) => l.memberId === 'm2')!
+    expect(robin.medals).toEqual([])
+    expect(robin.found).toEqual(['gold', 'silver'])
+    expect(s.leaders[0].memberId).toBe('m1') // both have 2; m1 has 2 golds vs 1
+  })
+  test('a confirmed finding (entry has the result) is counted once, via the entry', () => {
+    const entry = e('m1', 'Alex Sample', 'silver')
+    const s = clubMedalStats([{ id: 'a', allEntries: [entry], found: [
+      { id: 'f1', status: 'confirmed', memberId: 'm1', memberName: 'Alex Sample', result: 'silver', beerName: entry.beerName, style: 'S', entryId: entry.id },
+      { id: 'f2', status: 'suggested', memberId: 'm1', memberName: 'Alex Sample', result: 'silver', beerName: entry.beerName, style: 'S', entryId: entry.id },
+    ] }])
+    expect(s).toMatchObject({ medals: 1, awaiting: 0 })
+  })
   test('empty input', () => {
-    expect(clubMedalStats([])).toEqual({ medals: 0, golds: 0, compsEntered: 0, leaders: [] })
+    expect(clubMedalStats([])).toEqual({ medals: 0, golds: 0, compsEntered: 0, leaders: [], awaiting: 0, goldsAwaiting: 0 })
   })
 })
 
