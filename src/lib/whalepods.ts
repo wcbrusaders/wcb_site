@@ -3,10 +3,9 @@
 // The club stocks these bottle-case sizes. Edit this list if you buy different ones.
 export const WHALEPOD_SIZES = [24, 12, 6, 4] as const
 
-// "Fewest boxes, generally": using one FEWER box is preferred unless it would leave more than
-// this many extra empty slots (empties get padded). Raise it to favour fewer boxes harder,
-// lower it to favour snug packing.
-export const EXTRA_BOX_WORTH = 5
+// Most empty slots we'll pad in a shipment. Beyond this, use more (smaller) boxes instead —
+// e.g. 18 bottles → one 24 (6 empty) is fine, but 15 → 12 + 4 rather than a 24 with 9 empty.
+export const MAX_EMPTY = 6
 
 export type WhalepodPlan = {
   bottles: number
@@ -17,8 +16,9 @@ export type WhalepodPlan = {
 }
 
 /**
- * Pick boxes for `bottles`: minimise (boxes × EXTRA_BOX_WORTH + empty slots); ties → fewer boxes,
- * then fewer empties. Coin-change DP over exact capacities n … n + largest box.
+ * Pick boxes for `bottles`: the FEWEST boxes whose total leaves at most MAX_EMPTY empty slots,
+ * then the snuggest fit. Coin-change DP (min boxes per exact capacity); falls back to the
+ * snuggest reachable capacity if no capacity within MAX_EMPTY exists for odd size sets.
  */
 export function planWhalepods(bottles: number, sizes: readonly number[] = WHALEPOD_SIZES): WhalepodPlan {
   const n = Math.max(0, Math.floor(Number.isFinite(bottles) ? bottles : 0))
@@ -34,14 +34,16 @@ export function planWhalepods(bottles: number, sizes: readonly number[] = WHALEP
       if (s <= c && minBoxes[c - s] + 1 < minBoxes[c]) { minBoxes[c] = minBoxes[c - s] + 1; pick[c] = s }
     }
   }
-  let best = -1
-  for (let c = n; c <= maxCap; c++) {
-    if (!Number.isFinite(minBoxes[c])) continue
-    if (best < 0) { best = c; continue }
-    const cost = (x: number) => minBoxes[x] * EXTRA_BOX_WORTH + (x - n)
-    const [a, b] = [cost(c), cost(best)]
-    if (a < b || (a === b && (minBoxes[c] < minBoxes[best] || (minBoxes[c] === minBoxes[best] && c < best)))) best = c
+  const choose = (hi: number) => {
+    let b = -1
+    for (let c = n; c <= Math.min(hi, maxCap); c++) {
+      if (!Number.isFinite(minBoxes[c])) continue
+      if (b < 0 || minBoxes[c] < minBoxes[b]) b = c   // ascending c, so ties keep the snuggest
+    }
+    return b
   }
+  let best = choose(n + MAX_EMPTY)
+  if (best < 0) best = choose(maxCap)
   const counts = new Map<number, number>()
   for (let c = best; c > 0; c -= pick[c]) counts.set(pick[c], (counts.get(pick[c]) ?? 0) + 1)
   const boxes = [...counts].map(([size, count]) => ({ size, count })).sort((a, b) => b.size - a.size)
