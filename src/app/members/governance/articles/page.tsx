@@ -1,7 +1,9 @@
 import { redirect } from 'next/navigation'
 import { auth } from '@/lib/auth'
-import { ArticlesBody } from '@/components/governance/ArticlesBody'
-import { PageHeader } from '@/components/ui'
+import { ArticlesBody, ARTICLES_SECTIONS } from '@/components/governance/ArticlesBody'
+import { DocContents } from '@/components/governance/DocContents'
+import { PageHeader, Badge } from '@/components/ui'
+import { tocEntry } from '@/lib/ui/doc-toc'
 export const dynamic = 'force-dynamic'
 export default async function ArticlesPage() {
   const session = await auth()
@@ -14,6 +16,8 @@ export default async function ArticlesPage() {
         title="Articles of Incorporation"
         lead="Holly Springs Brüsaders · legal founding document (public record)"
       />
+      <Badge color="#7f9cf5">🏛️ Filed · public record</Badge>
+      <DocContents toc={ARTICLES_SECTIONS.map((t) => tocEntry(t))} />
       <div><ArticlesBody /></div>
     </div>
   )

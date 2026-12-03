@@ -1,7 +1,28 @@
+import { docAnchor } from "@/lib/ui/doc-toc";
+
+/** Section headings in render order — drives the page's contents list (a test keeps them in sync). */
+export const BYLAWS_SECTIONS = [
+  'Article One — Name of Organization',
+  'Article Two — Purpose and Goals',
+  'Article Three — Membership',
+  'Article Four — Meetings',
+  'Article Five — Board of Officers & Coordinators',
+  'Article Six — Voting',
+  'Article Seven — Dues',
+  'Article Eight — Amendments',
+  'Article Nine — Indemnification',
+  'Article Ten — Dissolution',
+  'Article Eleven — Code of Conduct',
+  'Article Twelve — Financial Oversight',
+  'Article Thirteen — Conflict Resolution',
+  'Article Fourteen — Membership Termination',
+  'Revision Log',
+] as const;
+
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="mt-8">
-      <h2 className="text-xl font-semibold mb-2">{title}</h2>
+      <h2 id={docAnchor(title)} className="text-xl font-semibold mb-2 scroll-mt-20">{title}</h2>
       <div className="text-foreground/75 text-[15px] leading-relaxed space-y-3">{children}</div>
     </section>
   );
@@ -290,27 +311,27 @@ export function BylawsBody() {
             <tr>
               <th className="p-3">Date</th>
               <th className="p-3">Version</th>
-              <th className="p-3">Editing Party</th>
+              <th className="p-3 hidden sm:table-cell">Editing Party</th>
               <th className="p-3">Changes</th>
             </tr>
           </thead>
           <tbody>
             <tr className="border-t border-border/40">
-              <td className="p-3">2023-09-13</td>
+              <td className="p-3 whitespace-nowrap">2023-09-13</td>
               <td className="p-3">1.0</td>
-              <td className="p-3">Jordan LaFontaine</td>
+              <td className="p-3 hidden sm:table-cell">Jordan LaFontaine</td>
               <td className="p-3">Document inception</td>
             </tr>
             <tr className="border-t border-border/40">
-              <td className="p-3">2023-09-19</td>
+              <td className="p-3 whitespace-nowrap">2023-09-19</td>
               <td className="p-3">1.1</td>
-              <td className="p-3">Jordan LaFontaine</td>
+              <td className="p-3 hidden sm:table-cell">Jordan LaFontaine</td>
               <td className="p-3">Dues and membership tier definitions</td>
             </tr>
             <tr className="border-t border-border/40">
-              <td className="p-3">2026-08-17</td>
+              <td className="p-3 whitespace-nowrap">2026-08-17</td>
               <td className="p-3">2.0 (draft)</td>
-              <td className="p-3">Jordan LaFontaine</td>
+              <td className="p-3 hidden sm:table-cell">Jordan LaFontaine</td>
               <td className="p-3">
                 Full rebuild: WCB rebrand/DBA; single Brusader tier + annual dues ($40/$65); rolling 12-month
                 membership; digital-voting participation quorum (25% / 72h); at-will Board with no fixed terms;

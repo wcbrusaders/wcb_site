@@ -21,7 +21,7 @@ export default async function BoardPage() {
         </p>
 
         {board.length === 0 ? (
-          <p className="text-foreground/60">Board information is temporarily unavailable. Please check back shortly.</p>
+          <p className="text-foreground/60 mb-12">Board information is temporarily unavailable. Please check back shortly.</p>
         ) : (
           <ul className="space-y-3 mb-12">
             {board.map((m) => (

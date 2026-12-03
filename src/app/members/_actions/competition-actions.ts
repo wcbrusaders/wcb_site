@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { auth } from '@/lib/auth'
 import {
-  addCompetition, editCompetition, setCompDates, deleteCompetition, addEntry, editEntry, deleteEntry,
+  addCompetition, editCompetition, setCompDates, deleteCompetition, addEntryFor, editEntry, deleteEntry,
   addShipment, editShipment, deleteShipment,
   type NewCompetitionInput, type NewEntryInput, type EntryPatch, type CompDetailsPatch,
 } from '@/lib/competitions'
@@ -64,13 +64,16 @@ export async function deleteShipmentAction(shipmentId: string) {
   if (r.ok) revalidateComps()
   return r
 }
-export async function addEntryAction(competitionId: string, input: NewEntryInput) {
-  const { memberId } = await requireMember()
-  const r = await addEntry(competitionId, input, memberId)
+// brewerId (optional): log the beer for ANOTHER member — their Dual partner, or anyone on the
+// roster for the board. The core (addEntryFor → canLogFor) re-checks who may log for whom.
+export async function addEntryAction(competitionId: string, input: NewEntryInput, brewerId?: string | null) {
+  const { memberId, isBoard } = await requireMember()
+  const r = await addEntryFor(competitionId, input, { memberId, isBoard }, brewerId)
   if (r.ok) revalidateComps()
   return r
 }
-// Owner edits any allowlisted field; board may also set another member's result/score.
+// Owner edits any allowlisted field; board may also set another member's result/score; a Dual
+// partner may tick Registered / Bottled.
 // The core (editEntry) allowlists + validates the untrusted patch.
 export async function editEntryAction(entryId: string, patch: EntryPatch) {
   const { memberId, isBoard } = await requireMember()

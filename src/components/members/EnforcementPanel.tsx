@@ -114,7 +114,7 @@ function OpenCaseForm({ members }: { members: MemberOption[] }) {
       <p className="text-foreground/50 text-sm mt-1">Select a member, then interim-freeze (immediate), suspend for a fixed cooldown, or open a removal vote.</p>
       <div className="mt-3 flex flex-wrap gap-2">
         <select value={memberId} onChange={(e) => setMemberId(e.target.value)}
-          className="rounded-lg border border-border bg-background/60 px-3 py-1 text-sm">
+          className="max-w-full min-w-0 rounded-lg border border-border bg-background/60 px-3 py-1 text-sm">
           <option value="">Select member...</option>
           {members.map((m) => <option key={m.id} value={m.id}>{m.name} ({m.status})</option>)}
         </select>

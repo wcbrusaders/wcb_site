@@ -167,6 +167,8 @@ function db(comps: any[], entries: any[], members: any[] = [], shipments: any[] 
     },
     member: {
       findMany: async ({ where }: any) => members.filter((m) => (where?.id?.in ?? []).includes(m.id)),
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- same loose fake as the rest of db()
+      findUnique: async ({ where }: any) => members.find((m) => m.id === where.id) ?? null,
     },
   } as any
 }

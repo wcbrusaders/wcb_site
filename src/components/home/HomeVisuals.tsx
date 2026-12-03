@@ -3,7 +3,7 @@
 // bits that only make sense on the public landing page.
 
 // ── AwardBadge — trophy medallion + award name + where/when ───────────────────
-export function AwardBadge({ icon = "🏆", title, detail }: { icon?: string; title: string; detail: string }) {
+export function AwardBadge({ icon = "🏆", title, detail, credit }: { icon?: string; title: string; detail: string; credit?: string }) {
   return (
     <div className="h-full flex items-center gap-4 rounded-2xl border border-[#ffd34d]/30 bg-[linear-gradient(135deg,rgba(255,211,77,0.10),rgba(255,149,0,0.04))] p-4 md:p-5">
       <span
@@ -15,6 +15,7 @@ export function AwardBadge({ icon = "🏆", title, detail }: { icon?: string; ti
       <div className="min-w-0">
         <p className="font-semibold text-[#ffe08a] leading-tight">{title}</p>
         <p className="text-sm text-foreground/55 mt-1">{detail}</p>
+        {credit && <p className="text-xs text-foreground/70 mt-1.5 leading-snug">{credit}</p>}
       </div>
     </div>
   );

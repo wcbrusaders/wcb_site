@@ -3,7 +3,7 @@ import { test, expect, vi, beforeEach } from 'vitest'
 const authMock = vi.fn()
 const core = {
   addCompetition: vi.fn(), editCompetition: vi.fn(), deleteCompetition: vi.fn(),
-  addEntry: vi.fn(), editEntry: vi.fn(), deleteEntry: vi.fn(),
+  addEntryFor: vi.fn(), editEntry: vi.fn(), deleteEntry: vi.fn(),
 }
 vi.mock('@/lib/auth', () => ({ auth: () => authMock(), signOut: vi.fn() }))
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
@@ -43,11 +43,11 @@ test('editCompetitionAction passes actor {memberId,isBoard} to the core (core en
 test('entry actions pass the caller memberId as owner (core enforces owner-only)', async () => {
   const a = await import('./competition-actions')
   authMock.mockResolvedValue({ user: { memberId: 'm3', isBoard: false } })
-  core.addEntry.mockResolvedValue({ ok: true, id: 'e1' })
+  core.addEntryFor.mockResolvedValue({ ok: true, id: 'e1' })
   core.editEntry.mockResolvedValue({ ok: true })
   core.deleteEntry.mockResolvedValue({ ok: true })
   await a.addEntryAction('c1', { beerName: 'B', style: 'S', channel: 'dropoff', registered: false })
-  expect(core.addEntry).toHaveBeenCalledWith('c1', { beerName: 'B', style: 'S', channel: 'dropoff', registered: false }, 'm3')
+  expect(core.addEntryFor).toHaveBeenCalledWith('c1', { beerName: 'B', style: 'S', channel: 'dropoff', registered: false }, { memberId: 'm3', isBoard: false }, undefined)
   await a.editEntryAction('e1', { beerName: 'X' })
   expect(core.editEntry).toHaveBeenCalledWith('e1', { beerName: 'X' }, { memberId: 'm3', isBoard: false })
   await a.deleteEntryAction('e1')
@@ -60,4 +60,13 @@ test('editEntryAction passes the board flag so the core can allow board result e
   core.editEntry.mockResolvedValue({ ok: true })
   await a.editEntryAction('e9', { result: 'gold', score: 41 })
   expect(core.editEntry).toHaveBeenCalledWith('e9', { result: 'gold', score: 41 }, { memberId: 'b1', isBoard: true })
+})
+
+test('addEntryAction forwards the optional brewerId + the SESSION actor (core decides who may log for whom)', async () => {
+  const a = await import('./competition-actions')
+  authMock.mockResolvedValue({ user: { memberId: 'm3', isBoard: false } })
+  core.addEntryFor.mockResolvedValue({ ok: false, reason: 'forbidden' })
+  const input = { beerName: 'B', style: 'S', channel: 'dropoff' as const, registered: false }
+  expect(await a.addEntryAction('c1', input, 'm9')).toEqual({ ok: false, reason: 'forbidden' })
+  expect(core.addEntryFor).toHaveBeenCalledWith('c1', input, { memberId: 'm3', isBoard: false }, 'm9')
 })

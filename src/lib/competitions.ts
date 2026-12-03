@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/db'
 import { registerTracking as realRegisterTracking, UPS_CARRIER } from '@/lib/shipping/seventeentrack'
 import { RESULTS } from '@/components/ui/Visual'
+import type { FoundMedalView } from '@/lib/found-medals'
 
 export type EntryChannel = 'club_ship' | 'self_ship' | 'dropoff'
 export type DeliveryStatus = 'in_transit' | 'delivered' | 'exception'
@@ -33,7 +34,9 @@ export type CompetitionView = {
 }
 // myEntries = the viewer's own (for edit controls); allEntries = every entrant
 // with resolved names, shown to all members (the "who entered what" ceremony list).
-export type MemberCompView = CompetitionView & { myEntries: CompEntryView[]; allEntries: CompEntryView[] }
+// found = medals the results finder found that still await the owner's confirm ('suggested'
+// findings only) — shown club-wide next to confirmed results (see src/lib/found-medals.ts).
+export type MemberCompView = CompetitionView & { myEntries: CompEntryView[]; allEntries: CompEntryView[]; found: FoundMedalView[] }
 export type OfficerCompView = CompetitionView & {
   entries: CompEntryView[]; podTotal: number
   perMember: { memberId: string; memberName: string | null; entryCount: number; clubShipCount: number; registeredCount: number }[]
@@ -146,6 +149,18 @@ async function memberNames(db: typeof prisma, ids: string[]): Promise<Map<string
   return new Map((rows as any[]).map((m) => [m.id, m.name ?? null]))
 }
 
+// Only 'suggested' findings are fetched: unresolved/dismissed never show, and a confirmed one
+// has already written CompEntry.result (the entry counts, not the finding).
+const SUGGESTED_FINDINGS = { findings: { where: { status: 'suggested' } } } as const
+type FindingRow = { id: string; status: string; result: string; beerName: string | null; style: string | null; matchedMemberId: string | null; matchedEntryId: string | null }
+const findingMemberIds = (c: { findings?: FindingRow[] }): string[] => (c.findings ?? []).flatMap((f) => (f.matchedMemberId ? [f.matchedMemberId] : []))
+function foundViews(c: { findings?: FindingRow[] }, names: Map<string, string | null>): FoundMedalView[] {
+  return (c.findings ?? []).flatMap((f) => (f.status === 'suggested' && f.matchedMemberId ? [{
+    id: f.id, status: f.status, memberId: f.matchedMemberId, memberName: names.get(f.matchedMemberId) ?? null,
+    result: f.result, beerName: f.beerName ?? '', style: f.style ?? '', entryId: f.matchedEntryId ?? null,
+  }] : []))
+}
+
 function entryView(e: any, memberName: string | null): CompEntryView {
   return {
     id: e.id, memberId: e.memberId, memberName, beerName: e.beerName, style: e.style, channel: e.channel as EntryChannel,
@@ -167,6 +182,7 @@ function memberCompView(c: any, memberId: string, isBoard: boolean, names: Map<s
     myEntries: (c.entries ?? []).filter((e: any) => e.memberId === memberId).map((e: any) => entryView(e, null)),
     // Every entrant, with resolved names — visible to all logged-in members.
     allEntries: (c.entries ?? []).map((e: any) => entryView(e, names.get(e.memberId) ?? null)),
+    found: foundViews(c, names),
   }
 }
 
@@ -174,9 +190,9 @@ export async function listMemberComps(memberId: string, deps: { db?: typeof pris
   const db = deps.db ?? prisma
   const now = deps.now ?? new Date()
   const isBoard = deps.isBoard ?? false
-  const comps = await db.competition.findMany({ where: { OR: [{ resultsDate: null }, { resultsDate: { gte: awardsCutoff(now) } }] }, include: { entries: true, shipments: true, contributions: true }, orderBy: { shippingDeadline: 'asc' } })
-  // Resolve entrant names once across all comps for the shared "who entered" list.
-  const allIds = (comps as any[]).flatMap((c) => (c.entries ?? []).map((e: any) => e.memberId))
+  const comps = await db.competition.findMany({ where: { OR: [{ resultsDate: null }, { resultsDate: { gte: awardsCutoff(now) } }] }, include: { entries: true, shipments: true, contributions: true, ...SUGGESTED_FINDINGS }, orderBy: { shippingDeadline: 'asc' } })
+  // Resolve entrant (and found-medal brewer) names once across all comps for the shared "who entered" list.
+  const allIds = (comps as any[]).flatMap((c) => [...(c.entries ?? []).map((e: { memberId: string }) => e.memberId), ...findingMemberIds(c)])
   const names = await memberNames(db, allIds)
   return (comps as any[]).map((c) => memberCompView(c, memberId, isBoard, names, now))
 }
@@ -185,13 +201,13 @@ export async function listMemberComps(memberId: string, deps: { db?: typeof pris
 export async function getMemberComp(id: string, memberId: string, deps: { db?: typeof prisma; now?: Date; isBoard?: boolean } = {}): Promise<MemberCompView | null> {
   const db = deps.db ?? prisma
   const now = deps.now ?? new Date()
-  const c = await db.competition.findUnique({ where: { id }, include: { entries: true, shipments: true, contributions: true } })
+  const c = await db.competition.findUnique({ where: { id }, include: { entries: true, shipments: true, contributions: true, ...SUGGESTED_FINDINGS } })
   if (!c) return null
-  const names = await memberNames(db, c.entries.map((e) => e.memberId))
+  const names = await memberNames(db, [...c.entries.map((e) => e.memberId), ...findingMemberIds(c)])
   return memberCompView(c, memberId, deps.isBoard ?? false, names, now)
 }
 
-export type PastCompView = CompetitionView & { allEntries: CompEntryView[] }
+export type PastCompView = CompetitionView & { allEntries: CompEntryView[]; found: FoundMedalView[] }
 
 export async function listPastComps(deps: { db?: typeof prisma; now?: Date } = {}): Promise<PastCompView[]> {
   const db = deps.db ?? prisma
@@ -201,10 +217,10 @@ export async function listPastComps(deps: { db?: typeof prisma; now?: Date } = {
   // past comp into a client component. toCompView tolerates the absent relation.
   // Entries ARE included: the club's competition history ("who entered what") stays visible after
   // a comp is archived — it used to disappear from the page entirely.
-  const comps = (await db.competition.findMany({ where: { resultsDate: { lt: awardsCutoff(now) } }, include: { shipments: true, entries: true }, orderBy: { shippingDeadline: 'desc' } }) as any[])
+  const comps = (await db.competition.findMany({ where: { resultsDate: { lt: awardsCutoff(now) } }, include: { shipments: true, entries: true, ...SUGGESTED_FINDINGS }, orderBy: { shippingDeadline: 'desc' } }) as any[])
     .sort((a, b) => b.shippingDeadline.getTime() - a.shippingDeadline.getTime())
-  const names = await memberNames(db, comps.flatMap((c) => (c.entries ?? []).map((e: any) => e.memberId)))
-  return comps.map((c) => ({ ...toCompView(c, now), allEntries: (c.entries ?? []).map((e: any) => entryView(e, names.get(e.memberId) ?? null)) }))
+  const names = await memberNames(db, comps.flatMap((c) => [...(c.entries ?? []).map((e: { memberId: string }) => e.memberId), ...findingMemberIds(c)]))
+  return comps.map((c) => ({ ...toCompView(c, now), allEntries: (c.entries ?? []).map((e: any) => entryView(e, names.get(e.memberId) ?? null)), found: foundViews(c, names) }))
 }
 
 export type MyEntryView = {
@@ -467,15 +483,112 @@ export async function deleteCompetition(id: string, deps: { db?: typeof prisma }
 
 export async function addEntry(competitionId: string, input: NewEntryInput, memberId: string, deps: { db?: typeof prisma } = {}): Promise<CompResult> {
   const db = deps.db ?? prisma
-  if (!input.beerName?.trim() || !input.style?.trim()) return { ok: false, reason: 'validation' }
+  // `input` can arrive from a client-callable action: copy + validate each field, never spread it.
+  if (!input || typeof input !== 'object') return { ok: false, reason: 'validation' }
+  const beerName = typeof input.beerName === 'string' ? input.beerName.trim() : ''
+  const style = typeof input.style === 'string' ? input.style.trim() : ''
+  if (!beerName || !style || !CHANNELS.includes(input.channel)) return { ok: false, reason: 'validation' }
   const comp = await db.competition.findUnique({ where: { id: competitionId } })
   if (!comp) return { ok: false, reason: 'not_found' }
-  const e = await db.compEntry.create({ data: { competitionId, memberId, beerName: input.beerName.trim(), style: input.style.trim(), channel: input.channel, registered: input.registered, bottled: input.bottled ?? false } })
+  const e = await db.compEntry.create({ data: { competitionId, memberId, beerName, style, channel: input.channel, registered: input.registered === true, bottled: input.bottled === true } })
   return { ok: true, id: e.id }
+}
+
+// -- Logging a beer for someone else ------------------------------------------------
+// Any member may log for their Dual-membership PARTNER; the board may log for anyone on the
+// roster. A partner link is either direction of Member.partnerEmail (the roster often only
+// records it on one of the two rows).
+
+type PartnerFields = { emailAddress?: string | null; googleEmail?: string | null; partnerEmail?: string | null }
+const normEmail = (e: string | null | undefined) => (e ?? '').trim().toLowerCase()
+const realEmail = (e: string | null | undefined) => { const v = normEmail(e); return v.includes('@') ? v : '' }
+const emailsOf = (m: PartnerFields) => [realEmail(m.emailAddress), realEmail(m.googleEmail)].filter(Boolean)
+
+/** True when either member's partnerEmail names one of the other's emails (sentinels like "NEEDS UPDATE" never match). */
+export function isPartnerPair(a: PartnerFields | null | undefined, b: PartnerFields | null | undefined): boolean {
+  if (!a || !b) return false
+  const pa = realEmail(a.partnerEmail), pb = realEmail(b.partnerEmail)
+  return (!!pa && emailsOf(b).includes(pa)) || (!!pb && emailsOf(a).includes(pb))
+}
+
+/** On the current roster: named, and current or not a former member (same pool as the results inbox). */
+const ROSTER_WHERE = { name: { not: null }, OR: [{ current: true }, { membershipState: { not: 'former' } }] }
+function onRoster(m: { name?: string | null; current?: boolean | null; membershipState?: string | null }): boolean {
+  return !!m.name && (!!m.current || m.membershipState !== 'former')
+}
+const MEMBER_PICK = { id: true, name: true, emailAddress: true, googleEmail: true, partnerEmail: true, current: true, membershipState: true } as const
+
+export type BrewerOption = { id: string; name: string }
+export type BrewerChoices = { partners: BrewerOption[]; others: BrewerOption[] }
+
+/** The member's partner(s) (either direction of partnerEmail), excluding themself. */
+async function partnersOf(db: typeof prisma, memberId: string): Promise<{ id: string; name: string | null }[]> {
+  const me = await db.member.findUnique({ where: { id: memberId }, select: MEMBER_PICK })
+  if (!me) return []
+  const theirs = realEmail(me.partnerEmail), mine = emailsOf(me)
+  const or = [
+    // Insensitive: hand-entered emails may differ in case (isPartnerPair re-checks below).
+    ...(theirs ? [{ emailAddress: { equals: theirs, mode: 'insensitive' as const } }, { googleEmail: { equals: theirs, mode: 'insensitive' as const } }] : []),
+    ...(mine.length ? [{ partnerEmail: { in: mine, mode: 'insensitive' as const } }] : []),
+  ]
+  if (or.length === 0) return []
+  const rows = await db.member.findMany({ where: { id: { not: memberId }, OR: or }, select: MEMBER_PICK })
+  return rows.filter((m) => m.id !== memberId && isPartnerPair(me, m))
+}
+
+/** Who the "Brewer" picker may offer: partners (everyone) + the whole roster (board only). Primitives only. */
+export async function brewerChoices(actor: { memberId: string; isBoard: boolean }, deps: { db?: typeof prisma } = {}): Promise<BrewerChoices> {
+  const db = deps.db ?? prisma
+  const partners = (await partnersOf(db, actor.memberId))
+    .filter((m) => m.name).map((m) => ({ id: m.id, name: m.name as string }))
+  if (!actor.isBoard) return { partners, others: [] }
+  const taken = new Set([actor.memberId, ...partners.map((p) => p.id)])
+  const roster = await db.member.findMany({ where: ROSTER_WHERE, select: { id: true, name: true }, orderBy: { name: 'asc' } })
+  const others = roster.filter((m) => m.name && !taken.has(m.id)).map((m) => ({ id: m.id, name: m.name as string }))
+  return { partners, others }
+}
+
+/** May `actor` log an entry on `targetId`? Self always; partner always; board -> anyone on the roster. */
+export async function canLogFor(actor: { memberId: string; isBoard: boolean }, targetId: unknown, deps: { db?: typeof prisma } = {}): Promise<boolean> {
+  if (typeof targetId !== 'string' || !targetId) return false
+  if (targetId === actor.memberId) return true
+  const db = deps.db ?? prisma
+  const [me, target] = await Promise.all([
+    db.member.findUnique({ where: { id: actor.memberId }, select: MEMBER_PICK }),
+    db.member.findUnique({ where: { id: targetId }, select: MEMBER_PICK }),
+  ])
+  if (!target) return false
+  if (isPartnerPair(me, target)) return true
+  return actor.isBoard && onRoster(target)
+}
+
+/** Are these two (different) members a Dual partner pair? */
+async function arePartners(db: typeof prisma, aId: string, bId: string): Promise<boolean> {
+  if (!aId || !bId || aId === bId) return false
+  const [a, b] = await Promise.all([
+    db.member.findUnique({ where: { id: aId }, select: MEMBER_PICK }),
+    db.member.findUnique({ where: { id: bId }, select: MEMBER_PICK }),
+  ])
+  return isPartnerPair(a, b)
+}
+
+/**
+ * addEntryAction's core: log a beer on the viewer (brewerId absent / self) or on another member
+ * they may log for (canLogFor). The entry is created on the TARGET member.
+ */
+export async function addEntryFor(
+  competitionId: string, input: NewEntryInput, actor: { memberId: string; isBoard: boolean }, brewerId: unknown,
+  deps: { db?: typeof prisma } = {},
+): Promise<CompResult> {
+  if (brewerId === undefined || brewerId === null || brewerId === '' || brewerId === actor.memberId) return addEntry(competitionId, input, actor.memberId, deps)
+  if (typeof brewerId !== 'string') return { ok: false, reason: 'validation' }
+  if (!(await canLogFor(actor, brewerId, deps))) return { ok: false, reason: 'forbidden' }
+  return addEntry(competitionId, input, brewerId, deps)
 }
 
 const CHANNELS: readonly EntryChannel[] = ['club_ship', 'self_ship', 'dropoff']
 const RESULT_KEYS: readonly string[] = ['result', 'score']
+const PROGRESS_KEYS: readonly string[] = ['registered', 'bottled']
 export const MAX_SCORE = 50
 
 /** True once a comp's beer-arrives-by (shipping) deadline has passed — results may be reported from then on. */
@@ -535,7 +648,11 @@ export async function editEntry(
   if (!e) return { ok: false, reason: 'not_found' }
   const isOwner = e.memberId === memberId
   const onlyResults = Object.keys(data).every((k) => RESULT_KEYS.includes(k))
-  if (!isOwner && !(isBoard && onlyResults)) return { ok: false, reason: 'forbidden' }
+  const onlyProgress = Object.keys(data).every((k) => PROGRESS_KEYS.includes(k))
+  if (!isOwner && !(isBoard && onlyResults)) {
+    // A Dual partner may tick the partner's Registered / Bottled (nothing else).
+    if (!(onlyProgress && await arePartners(db, memberId, e.memberId))) return { ok: false, reason: 'forbidden' }
+  }
   if (Object.keys(data).some((k) => RESULT_KEYS.includes(k))) {
     const comp = await db.competition.findUnique({ where: { id: e.competitionId } })
     if (!comp) return { ok: false, reason: 'not_found' }
@@ -549,7 +666,8 @@ export async function deleteEntry(entryId: string, memberId: string, deps: { db?
   const db = deps.db ?? prisma
   const e = await db.compEntry.findUnique({ where: { id: entryId } })
   if (!e) return { ok: false, reason: 'not_found' }
-  if ((e as any).memberId !== memberId) return { ok: false, reason: 'forbidden' }
+  // Owner, or their Dual partner (who may have logged it for them).
+  if ((e as any).memberId !== memberId && !(await arePartners(db, memberId, (e as any).memberId))) return { ok: false, reason: 'forbidden' }
   await db.compEntry.delete({ where: { id: entryId } })
   return { ok: true }
 }

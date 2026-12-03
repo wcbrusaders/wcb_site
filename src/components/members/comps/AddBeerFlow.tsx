@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useState } from 'react'
-import type { EntryChannel } from '@/lib/competitions'
+import type { EntryChannel, BrewerChoices, BrewerOption } from '@/lib/competitions'
 import type { PastBeerChip } from '@/lib/comp-format'
 import { addEntryAction } from '@/app/members/_actions/competition-actions'
 import { Badge, medalInfo } from '@/components/ui'
@@ -25,15 +25,62 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
   )
 }
 
+// Compact "Brewer" choice: Me (default) · partner chip(s) · board-only searchable roster picker.
+// Options come from the server (brewerChoices); addEntryAction re-checks who may log for whom.
+function BrewerPicker({ brewers, value, onChange }: { brewers: BrewerChoices; value: BrewerOption | null; onChange: (b: BrewerOption | null) => void }) {
+  const [q, setQ] = useState('')
+  const [searching, setSearching] = useState(false)
+  const chip = (on: boolean) => `rounded-full border px-3 py-1.5 text-sm font-semibold transition-colors ${on ? 'border-accent bg-accent/10 text-accent' : 'border-border/60 text-foreground/65 hover:border-accent/50'}`
+  const isPartner = !!value && brewers.partners.some((p) => p.id === value.id)
+  const needle = q.trim().toLowerCase()
+  const matches = needle ? brewers.others.filter((m) => m.name.toLowerCase().includes(needle)).slice(0, 8) : []
+  return (
+    <div>
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-foreground/45 mb-1.5">Brewer</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" aria-pressed={!value} onClick={() => { onChange(null); setSearching(false) }} className={chip(!value)}>🙋 Me</button>
+        {brewers.partners.map((p) => (
+          <button key={p.id} type="button" aria-pressed={value?.id === p.id} onClick={() => { onChange(p); setSearching(false) }} className={chip(value?.id === p.id)}>👥 {p.name}</button>
+        ))}
+        {value && !isPartner && <span className={chip(true)} aria-live="polite">👤 {value.name}</span>}
+        {brewers.others.length > 0 && !searching && (
+          <button type="button" onClick={() => { setSearching(true); setQ('') }} className={chip(false)}>🔍 Someone else…</button>
+        )}
+      </div>
+      {searching && (
+        <div className="mt-2">
+          <input autoFocus aria-label="Search members" placeholder="Search members…" value={q} onChange={(e) => setQ(e.target.value)}
+            className="w-full rounded-xl border border-border bg-background/60 px-3 py-2 text-sm outline-none focus:border-accent/60" />
+          {needle && (
+            <ul className="mt-1.5 rounded-xl border border-border/60 divide-y divide-border/40 overflow-hidden">
+              {matches.length === 0 && <li className="px-3 py-2 text-sm text-foreground/45">No match</li>}
+              {matches.map((m) => (
+                <li key={m.id}>
+                  <button type="button" onClick={() => { onChange(m); setSearching(false); setQ('') }}
+                    className="w-full text-left px-3 py-2 text-sm hover:bg-accent/10">{m.name}</button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <button type="button" onClick={() => setSearching(false)} className="mt-1 text-xs text-foreground/45 hover:text-foreground">Cancel</button>
+        </div>
+      )}
+    </div>
+  )
+}
+
 // Visual "Add a beer" flow (detail page → Your beers). Collapsed: a big dashed button.
 // Open: live preview card → 1 which beer (re-enter chips + inputs) → 2 how it gets there →
 // 3 registered? → Add beer. Same addEntryAction payload as before.
-export function AddBeerFlow({ compId, homepageUrl, pastBeers, pending, run }: {
-  compId: string; homepageUrl: string | null; pastBeers: PastBeerChip[]
+export function AddBeerFlow({ compId, homepageUrl, pastBeers, brewers = { partners: [], others: [] }, pending, run }: {
+  compId: string; homepageUrl: string | null; pastBeers: PastBeerChip[]; brewers?: BrewerChoices
   pending: boolean; run: (fn: () => Promise<{ ok: boolean }>) => void
 }) {
   const [open, setOpen] = useState(false)
   const [d, setD] = useState(EMPTY)
+  // null = Me (the default). Only shown when the viewer may log for someone else.
+  const [brewer, setBrewer] = useState<BrewerOption | null>(null)
+  const canPickBrewer = brewers.partners.length > 0 || brewers.others.length > 0
 
   // "Add my beer →" CTAs link to #add-beer: open the flow on arrival (cross-page nav) and on
   // same-page clicks (Next <Link> uses pushState, which fires no hashchange).
@@ -64,13 +111,15 @@ export function AddBeerFlow({ compId, homepageUrl, pastBeers, pending, run }: {
     )
   }
 
-  const close = () => { setOpen(false); setD(EMPTY) }
+  const close = () => { setOpen(false); setD(EMPTY); setBrewer(null) }
   return (
     <div id="add-beer" className="scroll-mt-24 mt-3 rounded-2xl border border-[#2c2c2c] bg-[linear-gradient(#1c1c1c,#161616)] p-4">
+      {canPickBrewer && <div className="mb-4"><BrewerPicker brewers={brewers} value={brewer} onChange={setBrewer} /></div>}
       {/* Live preview */}
       <div className="rounded-2xl border-2 border-accent/60 bg-accent/[0.05] p-4" aria-live="polite">
         <p className="text-[10px] font-semibold uppercase tracking-widest text-accent">Preview</p>
         <p className={`mt-1 font-semibold leading-snug break-words ${d.beerName.trim() ? '' : 'text-foreground/35'}`}>{d.beerName.trim() || 'Your beer name'}</p>
+        {brewer && <p className="mt-0.5 text-xs text-foreground/60">Brewer: <b className="font-semibold text-foreground/85">{brewer.name}</b></p>}
         <div className="flex items-center gap-1.5 flex-wrap mt-1.5">
           {d.style.trim() ? <Badge color={STYLE_COLOR}>{d.style.trim()}</Badge> : <Badge color="#6b7280">Style</Badge>}
           <span className="inline-flex items-center gap-1 rounded-full border border-border/60 px-2 py-0.5 text-[11px] font-semibold text-foreground/70">
@@ -138,7 +187,7 @@ export function AddBeerFlow({ compId, homepageUrl, pastBeers, pending, run }: {
       </Step>
 
       <button type="button" disabled={pending || !ready}
-        onClick={() => run(async () => { const r = await addEntryAction(compId, d); if (r.ok) close(); return r })}
+        onClick={() => run(async () => { const r = await addEntryAction(compId, d, brewer?.id ?? null); if (r.ok) close(); return r })}
         className="mt-6 w-full rounded-xl bg-accent hover:bg-accent-hover text-black font-bold py-3.5 disabled:opacity-40 transition-colors">
         Add beer
       </button>
