@@ -33,9 +33,11 @@ function StepCell({ state, label, icon, onClick, disabled, title }: { state: Ste
 // "Your beers" on the detail page: my entries with tap-to-toggle Registered / Bottled, the
 // shipped step (derived from the club shipment / channel), delete, and the result control
 // once results open; plus the visual "+ Add a beer" flow (active comps only).
-export function MyBeers({ compId, homepageUrl, pastBeers, entries, isPast, canReport, shipped, delivered }: {
+export function MyBeers({ compId, homepageUrl, pastBeers, entries, isPast, canReport, shipped, delivered, foundOn = {} }: {
   compId: string; homepageUrl: string | null; pastBeers: PastBeerChip[]
   entries: CompEntryView[]; isPast: boolean; canReport: boolean; shipped: boolean; delivered: boolean
+  /** entryId → results page URL where the medal was found (confirmed findings only). */
+  foundOn?: Record<string, string>
 }) {
   const { pending, err, run } = useRun()
 
@@ -81,6 +83,9 @@ export function MyBeers({ compId, homepageUrl, pastBeers, entries, isPast, canRe
                   <div className="flex flex-wrap items-center gap-1.5 mt-3">
                     <EntryResultControl entryId={e.id} result={e.result} score={e.score} canEdit={canReport} />
                   </div>
+                )}
+                {e.result && foundOn[e.id] && (
+                  <a href={foundOn[e.id]} target="_blank" rel="noreferrer" className="block mt-2 text-[11px] text-foreground/40 hover:text-accent">🔎 Found on results page ↗</a>
                 )}
               </li>
             )
