@@ -284,6 +284,7 @@ export function BylawsBody() {
       </Section>
 
       <Section title="Revision Log">
+        <div className="overflow-x-auto">
         <table className="w-full text-sm border border-border/50 rounded-lg overflow-hidden">
           <thead className="bg-card-bg/50 text-left">
             <tr>
@@ -320,6 +321,7 @@ export function BylawsBody() {
             </tr>
           </tbody>
         </table>
+        </div>
       </Section>
 
       <p className="mt-8 text-foreground/50 text-sm italic">

@@ -151,7 +151,7 @@ export default function Home() {
       {/* Header */}
       <header className="sticky top-0 z-50 bg-background/90 backdrop-blur-lg border-b border-border/50">
         <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between gap-4">
-          <a href="#" className="flex items-center shrink-0">
+          <Link href="/" className="flex items-center shrink-0">
             <Image
               src="/images/WCB - 500 dpi white on black BANNER.png"
               alt="Wake County Brusaders"
@@ -159,7 +159,7 @@ export default function Home() {
               height={40}
               className="h-8 w-auto"
             />
-          </a>
+          </Link>
 
           <nav className="hidden lg:flex items-center gap-5">
             <a href="#benefits" className="text-sm text-foreground/60 hover:text-foreground transition-colors whitespace-nowrap">What You Get</a>
@@ -178,8 +178,6 @@ export default function Home() {
 
             <a
               href="/join"
-              target="_blank"
-              rel="noopener noreferrer"
               className="hidden sm:inline-flex bg-accent hover:bg-accent-hover text-background text-sm font-medium px-5 py-2 rounded-full transition-colors"
             >
               Become a Brusader
@@ -213,8 +211,6 @@ export default function Home() {
               </Link>
               <a
                 href="/join"
-                target="_blank"
-                rel="noopener noreferrer"
                 className="bg-accent text-background text-center font-medium px-5 py-3 rounded-full mt-2"
               >
                 Become a Brusader
@@ -247,8 +243,6 @@ export default function Home() {
           <div className="flex flex-col sm:flex-row gap-4 justify-center mb-6">
             <a
               href="/join"
-              target="_blank"
-              rel="noopener noreferrer"
               className="inline-flex items-center justify-center gap-2 bg-accent hover:bg-accent-hover text-background font-medium px-8 py-4 rounded-full transition-all"
             >
               Become a Brusader
@@ -556,8 +550,6 @@ export default function Home() {
 
           <a
             href="/join"
-            target="_blank"
-            rel="noopener noreferrer"
             className="inline-flex items-center justify-center gap-2 bg-accent hover:bg-accent-hover text-background font-medium px-10 py-4 rounded-full transition-all text-lg"
           >
             Become a Brusader

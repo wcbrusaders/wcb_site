@@ -1,6 +1,6 @@
 import type { OfficerCompView } from '@/lib/competitions'
 
-const iso = (d: Date) => new Date(d).toISOString().slice(0, 10)
+import { channelBadge, humanDate } from '@/lib/comp-format'
 
 export function OfficerCompetitions({ comps }: { comps: OfficerCompView[] }) {
   if (comps.length === 0) return null
@@ -13,7 +13,7 @@ export function OfficerCompetitions({ comps }: { comps: OfficerCompView[] }) {
           <div key={c.id} className="rounded-2xl border border-border/50 bg-card-bg/30 p-6">
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <p className="font-semibold">{c.name}</p>
-              <span className="text-sm">Beer arrives by {iso(c.shippingDeadline)} · <span className="text-accent">~{c.podTotal} bottles to pack</span></span>
+              <span className="text-sm">Beer arrives by {humanDate(c.shippingDeadline)} · <span className="text-accent">~{c.podTotal} bottles to pack</span></span>
             </div>
             <div className="mt-3">
               <p className="text-sm font-medium">Per member</p>
@@ -27,7 +27,7 @@ export function OfficerCompetitions({ comps }: { comps: OfficerCompView[] }) {
               <summary className="cursor-pointer text-foreground/50 text-sm">All entries ({c.entries.length})</summary>
               <ul className="mt-1 text-sm text-foreground/60 space-y-0.5">
                 {c.entries.map((e) => (
-                  <li key={e.id}>{e.memberName ?? 'Unknown'} — {e.beerName} ({e.style}) · {e.channel} · {e.registered ? 'registered' : 'not registered'}</li>
+                  <li key={e.id}>{e.memberName ?? 'Unknown'} — {e.beerName} ({e.style}) · {channelBadge(e.channel).label} · {e.registered ? 'registered' : 'not registered'}</li>
                 ))}
               </ul>
             </details>

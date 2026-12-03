@@ -3,7 +3,7 @@ import { useState, useTransition } from 'react'
 import type { MemberCompView, EntryChannel, ShipmentView } from '@/lib/competitions'
 import { mapsUrl } from '@/lib/competitions'
 import { channelBadge, isUrgent, deliverBannerState, humanDate, relDays, compTimeline, type BadgeVariant } from '@/lib/comp-format'
-import { addEntryAction, editEntryAction, deleteEntryAction, deleteCompetitionAction, setCompDatesAction, addShipmentAction, editShipmentAction, deleteShipmentAction } from '@/app/members/_actions/competition-actions'
+import { addEntryAction, editEntryAction, deleteEntryAction, deleteCompetitionAction, setCompDatesAction, editCompetitionAction, addShipmentAction, editShipmentAction, deleteShipmentAction } from '@/app/members/_actions/competition-actions'
 import { ChipInButton } from '@/components/members/ChipInButton'
 
 const BADGE_CLASS: Record<BadgeVariant, string> = {
@@ -53,6 +53,17 @@ export function CompetitionCard({ comp, viewerIsBoard, viewerId, donateUrl }: { 
     setEditingDates(false)
     if (Object.keys(patch).length) run(() => setCompDatesAction(comp.id, patch))
   }
+  const currentDetails = { name: comp.name, homepageUrl: comp.homepageUrl, bottlesRequired: String(comp.bottlesRequired), shippingAddress: comp.shippingAddress, dropoffAddress: comp.dropoffAddress ?? '' }
+  const [editingDetails, setEditingDetails] = useState(false)
+  const [detailsDraft, setDetailsDraft] = useState(currentDetails)
+  function saveDetails() {
+    const patch: Record<string, string | number | null> = {}
+    for (const k of Object.keys(currentDetails) as (keyof typeof currentDetails)[]) {
+      if (detailsDraft[k] !== currentDetails[k]) patch[k] = k === 'bottlesRequired' ? Number(detailsDraft[k]) : (k === 'dropoffAddress' ? (detailsDraft[k] || null) : detailsDraft[k])
+    }
+    setEditingDetails(false)
+    if (Object.keys(patch).length) run(() => editCompetitionAction(comp.id, patch))
+  }
   const [draft, setDraft] = useState({ beerName: '', style: '', channel: 'club_ship' as EntryChannel, registered: false })
   const canEditComp = viewerIsBoard || comp.addedById === viewerId
   const hasClubShip = comp.myEntries.some((e) => e.channel === 'club_ship')
@@ -85,6 +96,8 @@ export function CompetitionCard({ comp, viewerIsBoard, viewerId, donateUrl }: { 
                 <div className="absolute right-0 mt-1 z-10 rounded-lg border border-border bg-card-bg shadow-lg py-1 min-w-[9rem]">
                   <button disabled={pending} onClick={() => { setMenuOpen(false); setDatesDraft(currentDates); setEditingDates(true) }}
                     className="block w-full text-left px-3 py-1.5 text-xs text-foreground/80 hover:bg-white/[0.06]">Edit dates</button>
+                  <button disabled={pending} onClick={() => { setMenuOpen(false); setDetailsDraft(currentDetails); setEditingDetails(true) }}
+                    className="block w-full text-left px-3 py-1.5 text-xs text-foreground/80 hover:bg-white/[0.06]">Edit details</button>
                   {viewerIsBoard && (
                     <button disabled={pending} onClick={() => { setMenuOpen(false); if (confirm(`Delete "${comp.name}" and all its entries and recorded contributions?`)) run(() => deleteCompetitionAction(comp.id)) }}
                       className="block w-full text-left px-3 py-1.5 text-xs text-red-400 hover:bg-red-500/10">Delete competition</button>
@@ -135,6 +148,30 @@ export function CompetitionCard({ comp, viewerIsBoard, viewerId, donateUrl }: { 
             <button disabled={pending || !datesDraft.reg || !datesDraft.ship} onClick={saveDates}
               className="rounded-lg bg-accent text-black px-3 py-1 text-xs font-semibold disabled:opacity-50">Save</button>
             <button onClick={() => setEditingDates(false)} className="text-xs text-foreground/50 hover:text-foreground">Cancel</button>
+          </div>
+        </div>
+      )}
+
+      {editingDetails && (
+        <div className="mt-3 rounded-xl border border-border/60 bg-background/40 p-3 space-y-2">
+          {([
+            ['name', 'Competition name', 'text'],
+            ['homepageUrl', 'Website (https://…)', 'url'],
+            ['bottlesRequired', 'Bottles per entry', 'number'],
+            ['shippingAddress', 'Ship-to address', 'text'],
+            ['dropoffAddress', 'Drop-off address (optional)', 'text'],
+          ] as const).map(([k, label, type]) => (
+            <div key={k} className="flex items-center gap-2 flex-wrap">
+              <label className="text-xs text-foreground/60 min-w-[11rem]" htmlFor={`det-${k}-${comp.id}`}>{label}</label>
+              <input id={`det-${k}-${comp.id}`} type={type} min={type === 'number' ? 1 : undefined} value={detailsDraft[k]}
+                onChange={(e) => setDetailsDraft({ ...detailsDraft, [k]: e.target.value })}
+                className="flex-1 min-w-[12rem] rounded-lg border border-border bg-background/60 px-2 py-1 text-sm" />
+            </div>
+          ))}
+          <div className="flex items-center gap-2 pt-1">
+            <button disabled={pending || !detailsDraft.name.trim() || !detailsDraft.shippingAddress.trim() || !/^https?:\/\//i.test(detailsDraft.homepageUrl.trim()) || Number(detailsDraft.bottlesRequired) < 1}
+              onClick={saveDetails} className="rounded-lg bg-accent text-black px-3 py-1 text-xs font-semibold disabled:opacity-50">Save</button>
+            <button onClick={() => setEditingDetails(false)} className="text-xs text-foreground/50 hover:text-foreground">Cancel</button>
           </div>
         </div>
       )}

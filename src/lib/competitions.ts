@@ -284,8 +284,36 @@ export async function editCompetition(id: string, patch: Partial<NewCompetitionI
   const c = await db.competition.findUnique({ where: { id } })
   if (!c) return { ok: false, reason: 'not_found' }
   if (!actor.isBoard && (c as any).addedById !== actor.memberId) return { ok: false, reason: 'forbidden' }
-  await db.competition.update({ where: { id }, data: { ...patch } })
+  const data = compDetailsData(patch)
+  if (!data) return { ok: false, reason: 'validation' }
+  await db.competition.update({ where: { id }, data })
   return { ok: true }
+}
+
+export type CompDetailsPatch = Pick<Partial<NewCompetitionInput>, 'name' | 'homepageUrl' | 'bottlesRequired' | 'shippingAddress' | 'dropoffAddress'>
+
+// The patch arrives from a client-callable server action, so it is UNTRUSTED: copy only
+// the editable detail fields (never addedById/id; dates go through setCompDates), and
+// validate each one present. null = invalid.
+function compDetailsData(patch: CompDetailsPatch): Record<string, unknown> | null {
+  const out: Record<string, unknown> = {}
+  if (patch.name !== undefined) {
+    const v = String(patch.name ?? '').trim(); if (!v) return null; out.name = v
+  }
+  if (patch.homepageUrl !== undefined) {
+    const v = String(patch.homepageUrl ?? '').trim()
+    if (!/^https?:\/\/\S+$/i.test(v)) return null
+    out.homepageUrl = v
+  }
+  if (patch.bottlesRequired !== undefined) {
+    const v = Number(patch.bottlesRequired); if (!Number.isInteger(v) || v < 1 || v > 24) return null
+    out.bottlesRequired = v
+  }
+  if (patch.shippingAddress !== undefined) {
+    const v = String(patch.shippingAddress ?? '').trim(); if (!v) return null; out.shippingAddress = v
+  }
+  if (patch.dropoffAddress !== undefined) out.dropoffAddress = String(patch.dropoffAddress ?? '').trim() || null
+  return out
 }
 
 // Set or clear a comp's awards-ceremony date. Narrow on purpose (only resultsDate,

@@ -306,6 +306,27 @@ test('editCompetition: adder or board only', async () => {
   expect((await editCompetition('c1', { name: 'X' }, { memberId: 'other', isBoard: false }, { db: store() })).ok).toBe(false) // neither
 })
 
+test('editCompetition: only whitelisted detail fields reach the DB (no addedById / id smuggling)', async () => {
+  const d = db([comp({ addedById: 'm1' })], [])
+  const r = await editCompetition('c1', { name: '  New Name ', bottlesRequired: 3, addedById: 'attacker', id: 'zzz', shippingDeadline: new Date(0) } as any,
+    { memberId: 'm1', isBoard: false }, { db: d })
+  expect(r.ok).toBe(true)
+  const saved = (await d.competition.findUnique({ where: { id: 'c1' } })) as any
+  expect(saved.name).toBe('New Name')
+  expect(saved.bottlesRequired).toBe(3)
+  expect(saved.addedById).toBe('m1')
+  expect(saved.shippingDeadline).not.toEqual(new Date(0))   // dates go through setCompDates only
+})
+
+test('editCompetition: rejects blank name, bad URL, non-positive bottles', async () => {
+  const actor = { memberId: 'm1', isBoard: false }
+  const store = () => db([comp({ addedById: 'm1' })], [])
+  expect(await editCompetition('c1', { name: '  ' }, actor, { db: store() })).toEqual({ ok: false, reason: 'validation' })
+  expect(await editCompetition('c1', { homepageUrl: 'javascript:alert(1)' }, actor, { db: store() })).toEqual({ ok: false, reason: 'validation' })
+  expect(await editCompetition('c1', { bottlesRequired: 0 }, actor, { db: store() })).toEqual({ ok: false, reason: 'validation' })
+  expect(await editCompetition('c1', { shippingAddress: '' }, actor, { db: store() })).toEqual({ ok: false, reason: 'validation' })
+})
+
 test('deleteCompetition: not_found when missing', async () => {
   expect((await deleteCompetition('nope', { db: db([], []) })).ok).toBe(false)
 })
