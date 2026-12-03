@@ -1,5 +1,5 @@
 'use client'
-import type { CompEntryView } from '@/lib/competitions'
+import type { CompEntryView, BrewerChoices } from '@/lib/competitions'
 import type { PastBeerChip } from '@/lib/comp-format'
 import { editEntryAction, deleteEntryAction } from '@/app/members/_actions/competition-actions'
 import { EntryResultControl } from '@/components/members/EntryResultControl'
@@ -33,9 +33,12 @@ function StepCell({ state, label, icon, onClick, disabled, title }: { state: Ste
 // "Your beers" on the detail page: my entries with tap-to-toggle Registered / Bottled, the
 // shipped step (derived from the club shipment / channel), delete, and the result control
 // once results open; plus the visual "+ Add a beer" flow (active comps only).
-export function MyBeers({ compId, homepageUrl, pastBeers, entries, isPast, canReport, shipped, delivered, foundOn = {} }: {
+// partnerEntries = my Dual partner's beers in this comp: I may tick Registered / Bottled and
+// remove them (server re-checks the partner link); their result stays theirs to report.
+export function MyBeers({ compId, homepageUrl, pastBeers, entries, partnerEntries = [], brewers = { partners: [], others: [] }, isPast, canReport, shipped, delivered, foundOn = {} }: {
   compId: string; homepageUrl: string | null; pastBeers: PastBeerChip[]
-  entries: CompEntryView[]; isPast: boolean; canReport: boolean; shipped: boolean; delivered: boolean
+  entries: CompEntryView[]; partnerEntries?: CompEntryView[]; brewers?: BrewerChoices
+  isPast: boolean; canReport: boolean; shipped: boolean; delivered: boolean
   /** entryId → results page URL where the medal was found (confirmed findings only). */
   foundOn?: Record<string, string>
 }) {
@@ -53,9 +56,9 @@ export function MyBeers({ compId, homepageUrl, pastBeers, entries, isPast, canRe
 
   return (
     <div>
-      {entries.length > 0 && (
+      {entries.length + partnerEntries.length > 0 && (
         <ul className="space-y-3">
-          {entries.map((e) => {
+          {[...entries.map((e) => ({ e, mine: true })), ...partnerEntries.map((e) => ({ e, mine: false }))].map(({ e, mine }) => {
             const { st, third } = steps(e)
             return (
               <li key={e.id} className="rounded-2xl border border-[#2c2c2c] bg-[linear-gradient(#1c1c1c,#161616)] p-4">
@@ -63,6 +66,7 @@ export function MyBeers({ compId, homepageUrl, pastBeers, entries, isPast, canRe
                   <div className="min-w-0">
                     <p className="font-semibold leading-snug break-words">{e.beerName}</p>
                     <div className="mt-1"><Badge color={STYLE_COLOR}>{e.style}</Badge></div>
+                    {!mine && <p className="mt-1 text-xs text-foreground/50"><span aria-hidden>👥</span> Brewer: <b className="font-semibold text-foreground/70">{e.memberName ?? 'Partner'}</b></p>}
                   </div>
                   <button type="button" aria-label={`Remove ${e.beerName}`} title="Remove entry" disabled={pending}
                     onClick={() => { if (confirm(`Remove "${e.beerName}"?`)) run(() => deleteEntryAction(e.id)) }}
@@ -79,9 +83,9 @@ export function MyBeers({ compId, homepageUrl, pastBeers, entries, isPast, canRe
                     <StepCell state={st(2)} icon={third.icon} label={third.label} />
                   </div>
                 )}
-                {(canReport || e.result || e.score != null) && (
+                {((mine && canReport) || e.result || e.score != null) && (
                   <div className="flex flex-wrap items-center gap-1.5 mt-3">
-                    <EntryResultControl entryId={e.id} result={e.result} score={e.score} canEdit={canReport} />
+                    <EntryResultControl entryId={e.id} result={e.result} score={e.score} canEdit={mine && canReport} />
                   </div>
                 )}
                 {e.result && foundOn[e.id] && (
@@ -92,9 +96,9 @@ export function MyBeers({ compId, homepageUrl, pastBeers, entries, isPast, canRe
           })}
         </ul>
       )}
-      {entries.length === 0 && isPast && <p className="text-sm text-foreground/45">You didn&apos;t enter this one.</p>}
+      {entries.length === 0 && partnerEntries.length === 0 && isPast && <p className="text-sm text-foreground/45">You didn&apos;t enter this one.</p>}
 
-      {!isPast && <AddBeerFlow compId={compId} homepageUrl={homepageUrl} pastBeers={pastBeers} pending={pending} run={run} />}
+      {!isPast && <AddBeerFlow compId={compId} homepageUrl={homepageUrl} pastBeers={pastBeers} brewers={brewers} pending={pending} run={run} />}
       {err && <p className="mt-2 text-sm text-red-400">{err}</p>}
     </div>
   )

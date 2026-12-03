@@ -161,6 +161,20 @@ export function MedalBadge({ result, score }: { result: string | null | undefine
   )
 }
 
+// A medal the results finder FOUND that the owner hasn't confirmed yet. Deliberately never
+// identical to MedalBadge: dashed border, muted ink, 🔎 + "found · awaiting confirm".
+export function FoundMedalBadge({ result, compact = false }: { result: string; compact?: boolean }) {
+  const m = medalInfo(result)
+  if (!m) return null
+  return (
+    <span title={`${m.label} — found on the results page, awaiting confirm`}
+      className="inline-flex items-center gap-1 rounded-full border border-dashed border-border/70 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-foreground/55">
+      <span aria-hidden className="opacity-70">{m.icon}</span>{m.label}
+      <span className="font-normal text-foreground/40">· <span aria-hidden>🔎</span>{compact ? ' found' : ' found · awaiting confirm'}</span>
+    </span>
+  )
+}
+
 // ── Avatar / AvatarStack — initials discs for people ───────────────────────────
 const AV_COLORS = ['#ff9500', '#4ade80', '#60a5fa', '#c084fc', '#f472b6', '#facc15', '#2dd4bf', '#fb7185']
 function hash(s: string) { let h = 0; for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h }

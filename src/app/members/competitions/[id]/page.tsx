@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { redirect, notFound } from 'next/navigation'
 import { auth } from '@/lib/auth'
-import { getMemberComp, listMyEntries, resultsOpen } from '@/lib/competitions'
+import { getMemberComp, listMyEntries, resultsOpen, brewerChoices } from '@/lib/competitions'
 import { pastBeerChips } from '@/lib/comp-format'
 import { buildDonateUrl } from '@/lib/paypal-donate-url'
 import { SectionLabel } from '@/components/ui'
@@ -24,12 +24,20 @@ export default async function CompetitionDetailPage({ params }: { params: Promis
 
   const { id } = await params
   // isBoard gates the contributor LIST (payer names) in the data layer; members get the total only.
-  const [comp, mine] = await Promise.all([getMemberComp(id, memberId, { isBoard }), listMyEntries(memberId)])
+  // brewers: who "Add a beer" may log for (Dual partner; board → whole roster). Fail-soft to Me only.
+  const [comp, mine, brewers] = await Promise.all([
+    getMemberComp(id, memberId, { isBoard }), listMyEntries(memberId),
+    brewerChoices({ memberId, isBoard }).catch(() => ({ partners: [], others: [] })),
+  ])
   if (!comp) notFound()
   // "Re-enter one of yours" chips: my beers from OTHER comps, newest first, primitives only.
   const pastBeers = pastBeerChips(mine.filter((e) => e.compId !== comp.id))
   // entryId → results page, for medals that came from the results check ("🔎 Found on results page ↗").
   const foundOn = await provenanceFor(comp.myEntries.filter((e) => e.result).map((e) => e.id)).catch(() => ({}))
+
+  // My Dual partner's beers here: I can tick Registered / Bottled + remove them (server re-checks).
+  const partnerIds = new Set(brewers.partners.map((p) => p.id))
+  const partnerEntries = comp.allEntries.filter((e) => partnerIds.has(e.memberId))
 
   const now = new Date()
   const canReport = resultsOpen(comp.shippingDeadline, now)
@@ -48,7 +56,7 @@ export default async function CompetitionDetailPage({ params }: { params: Promis
 
       <section id="your-beers" className="scroll-mt-24 mt-10">
         <SectionLabel icon="🍺">Your beers{comp.myEntries.length ? ` · ${comp.myEntries.length}` : ''}</SectionLabel>
-        <MyBeers compId={comp.id} homepageUrl={comp.homepageUrl || null} pastBeers={pastBeers} entries={comp.myEntries} isPast={comp.isPast} canReport={canReport} foundOn={foundOn}
+        <MyBeers compId={comp.id} homepageUrl={comp.homepageUrl || null} pastBeers={pastBeers} entries={comp.myEntries} partnerEntries={partnerEntries} brewers={brewers} isPast={comp.isPast} canReport={canReport} foundOn={foundOn}
           shipped={comp.shippedAt != null} delivered={comp.deliveryStatus === 'delivered'} />
       </section>
 
@@ -69,7 +77,7 @@ export default async function CompetitionDetailPage({ params }: { params: Promis
 
       <section className="mt-10">
         <SectionLabel icon="👥">Who entered</SectionLabel>
-        <WhoEntered entries={comp.allEntries} viewerIsBoard={isBoard} viewerId={memberId} canReport={canReport} />
+        <WhoEntered entries={comp.allEntries} found={comp.found} viewerIsBoard={isBoard} viewerId={memberId} canReport={canReport} />
       </section>
     </div>
   )
