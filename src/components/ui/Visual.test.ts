@@ -25,3 +25,13 @@ test('uniquePeople: one badge per person, first-seen order, with entry counts', 
     { name: 'Jordan L', count: 3 }, { name: 'Peter', count: 2 }, { name: null, count: 1 },
   ])
 })
+
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { CountdownChip } from './Visual'
+test('CountdownChip pastTone="overdue": a missed loan due date reads ⚠️ Overdue (icon + word), not ✓ done', () => {
+  const past = '2026-11-30T00:00:00Z'
+  expect(renderToStaticMarkup(createElement(CountdownChip, { label: 'Due', date: past, now: NOW, pastTone: 'overdue' }))).toMatch(/⚠️.*Overdue · 2d ago/)
+  expect(renderToStaticMarkup(createElement(CountdownChip, { label: 'Due', date: past, now: NOW }))).toMatch(/✓.*Due · 2d ago/)
+  expect(renderToStaticMarkup(createElement(CountdownChip, { label: 'Due', date: '2026-12-06T00:00:00Z', now: NOW, pastTone: 'overdue' }))).toMatch(/Due · in 4d/)
+})

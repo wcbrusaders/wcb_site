@@ -78,12 +78,17 @@ export function relLabel(days: number): string {
   if (days === 1) return 'tomorrow'
   return `in ${days}d`
 }
-export function CountdownChip({ label, date, now }: { label: string; date: Date | string; now?: number }) {
+// `pastTone="overdue"` is for deadlines that are BAD to miss (a loan due date): past
+// renders as red "⚠️ Overdue · 2d ago" instead of the default muted "✓ done" look.
+export function CountdownChip({ label, date, now, pastTone = 'done' }: {
+  label: string; date: Date | string; now?: number; pastTone?: 'done' | 'overdue'
+}) {
   const days = daysUntil(date, now)
-  const u = URGENCY[urgencyFor(days)]
+  const overdue = pastTone === 'overdue' && days < 0
+  const u = overdue ? URGENCY.urgent : URGENCY[urgencyFor(days)]
   return (
     <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium whitespace-nowrap ${u.cls}`}>
-      <span aria-hidden>{u.icon}</span>{label} · {relLabel(days)}
+      <span aria-hidden>{overdue ? '⚠️' : u.icon}</span>{overdue ? 'Overdue' : label} · {relLabel(days)}
     </span>
   )
 }
@@ -112,19 +117,24 @@ export function Stepper({ steps }: { steps: { key: string; label: string; detail
 }
 
 // ── IconTile — big tappable nav tile with an icon, title and a live count ──────
-export function IconTile({ href, icon, title, count, sub, color = '#ff9500' }: {
-  href: string; icon: string; title: string; count?: React.ReactNode; sub?: React.ReactNode; color?: string
+// `external` opens in a new tab (plain <a target=_blank>), e.g. public site pages.
+export function IconTile({ href, icon, title, count, sub, color = '#ff9500', external }: {
+  href: string; icon: string; title: string; count?: React.ReactNode; sub?: React.ReactNode; color?: string; external?: boolean
 }) {
-  return (
-    <Link href={href} className="group block h-full rounded-2xl border border-[#2c2c2c] p-4 bg-[linear-gradient(#1c1c1c,#161616)] transition-all hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-[0_8px_24px_rgba(0,0,0,0.35)]">
+  const cls = 'group block h-full min-w-0 rounded-2xl border border-[#2c2c2c] p-4 bg-[linear-gradient(#1c1c1c,#161616)] transition-all hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-[0_8px_24px_rgba(0,0,0,0.35)]'
+  const body = (
+    <>
       <div className="flex items-start justify-between gap-2">
         <span aria-hidden className="w-11 h-11 rounded-xl grid place-items-center text-2xl" style={{ background: `color-mix(in srgb, ${color} 18%, transparent)` }}>{icon}</span>
         {count != null && <span className="text-2xl font-bold tabular-nums text-foreground">{count}</span>}
       </div>
-      <div className="mt-3 font-semibold group-hover:text-accent transition-colors">{title}</div>
+      <div className="mt-3 font-semibold break-words group-hover:text-accent transition-colors">{title}{external && <span aria-hidden className="text-foreground/40"> ↗</span>}</div>
       {sub && <div className="text-xs text-foreground/50 mt-0.5">{sub}</div>}
-    </Link>
+    </>
   )
+  return external
+    ? <a href={href} target="_blank" rel="noreferrer" className={cls}>{body}</a>
+    : <Link href={href} className={cls}>{body}</Link>
 }
 
 // ── MedalBadge — competition result. Icon + word (never color alone). ──────────

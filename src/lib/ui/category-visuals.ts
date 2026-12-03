@@ -73,3 +73,31 @@ export function artifactCategoryVisual(value: unknown): CategoryVisual {
   }
   return NEUTRAL_VISUAL
 }
+
+// ── Lending (library + equipment) ─────────────────────────────────────────────
+// One visual for books, one per equipment subcategory (keys mirror
+// EQUIPMENT_SUBCATEGORIES in lib/lending; unknown/null → the "Other" visual,
+// matching groupBySubcategory's bucketing).
+export const BOOK_VISUAL: CategoryVisual = { color: GREEN, icon: '📚', label: 'Book' }
+
+const EQUIPMENT_STYLE: Record<string, { color: string; icon: string }> = {
+  'Kegging & Serving': { color: AMBER, icon: '🍻' },
+  Fermentation: { color: PURPLE, icon: '🫧' },
+  Measurement: { color: SLATE, icon: '🌡️' },
+  'Transfer & Hoses': { color: TEAL, icon: '🔁' },
+  'Kettle & Hot-side': { color: '#ff7043', icon: '🔥' },
+  Bottling: { color: '#f06292', icon: '🍾' },
+  Cleaning: { color: GREEN, icon: '🧼' },
+  Other: { color: '#8a8a8a', icon: '🧰' },
+}
+
+/** Visual for an equipment subcategory. Unknown/null → the "Other" visual. */
+export function equipmentCategoryVisual(subcategory: unknown): CategoryVisual {
+  const key = typeof subcategory === 'string' && subcategory in EQUIPMENT_STYLE ? subcategory : 'Other'
+  return { ...EQUIPMENT_STYLE[key], label: key }
+}
+
+/** Visual for a loanable item: books share one; equipment goes by subcategory. */
+export function lendingVisual(item: { category: string; subcategory?: string | null }): CategoryVisual {
+  return item.category === 'book' ? BOOK_VISUAL : equipmentCategoryVisual(item.subcategory)
+}
