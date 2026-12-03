@@ -1,3 +1,4 @@
+import { compTitle } from '@/lib/comp-format'
 import Link from 'next/link'
 import { CountdownChip, SectionLabel } from '@/components/ui'
 import type { BannerItem } from '@/lib/competitions'
@@ -27,7 +28,7 @@ export function CompBanner({ comps, items, now }: { comps: ComingUpComp[]; items
   const byComp = new Map<string, BannerItem[]>()
   for (const b of items) byComp.set(b.competitionId, [...(byComp.get(b.competitionId) ?? []), b])
   // A to-do for a comp not in the open list (shouldn't happen) still renders.
-  const rows: { id: string; name: string; comp: ComingUpComp | null }[] = comps.map((c) => ({ id: c.id, name: c.name, comp: c }))
+  const rows: { id: string; name: string; comp: ComingUpComp | null }[] = comps.map((c) => ({ id: c.id, name: compTitle(c.name, c.shippingDeadline), comp: c }))
   for (const b of items) {
     if (!rows.some((r) => r.id === b.competitionId)) rows.push({ id: b.competitionId, name: b.competitionName, comp: null })
   }

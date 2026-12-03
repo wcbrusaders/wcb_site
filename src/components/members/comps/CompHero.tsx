@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { MemberCompView } from '@/lib/competitions'
 import { mapsUrl } from '@/lib/competitions'
-import { nextAction, compSteps, humanDate, dayDate, daysUntil } from '@/lib/comp-format'
+import { nextAction, compSteps, humanDate, dayDate, daysUntil, compTitle } from '@/lib/comp-format'
 import { deleteCompetitionAction, setCompDatesAction, editCompetitionAction } from '@/app/members/_actions/competition-actions'
 import { Button, Field, Input, Stepper, relLabel } from '@/components/ui'
 import { PANEL, CtaBar, actionDays, nextUrgency } from './shared'
@@ -47,7 +47,7 @@ export function CompHero({ comp, viewerIsBoard, viewerId, nowMs }: { comp: Membe
     if (Object.keys(patch).length) run(() => editCompetitionAction(comp.id, patch))
   }
   function deleteComp() {
-    if (!confirm(`Delete "${comp.name}" and all its entries and recorded contributions?`)) return
+    if (!confirm(`Delete "${compTitle(comp.name, comp.shippingDeadline)}" and all its entries and recorded contributions?`)) return
     run(async () => { const r = await deleteCompetitionAction(comp.id); if (r.ok) router.push('/members/competitions'); return r })
   }
 
@@ -64,7 +64,7 @@ export function CompHero({ comp, viewerIsBoard, viewerId, nowMs }: { comp: Membe
         <div className="min-w-0">
           <p className="text-accent font-semibold tracking-widest uppercase text-[11px]">🏆 Competition{comp.isPast ? ' · 🏁 Archived' : ''}</p>
           <a href={comp.homepageUrl} target="_blank" rel="noreferrer" className="mt-1 block text-2xl md:text-3xl font-bold leading-tight hover:text-accent break-words">
-            {comp.name} <span className="text-foreground/30 font-normal text-lg">↗</span>
+            {compTitle(comp.name, comp.shippingDeadline)} <span className="text-foreground/30 font-normal text-lg">↗</span>
           </a>
         </div>
         {canEditComp && (
