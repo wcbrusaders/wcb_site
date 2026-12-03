@@ -64,7 +64,7 @@ export function CompHero({ comp, viewerIsBoard, viewerId, nowMs }: { comp: Membe
         <div className="min-w-0">
           <p className="text-accent font-semibold tracking-widest uppercase text-[11px]">🏆 Competition{comp.isPast ? ' · 🏁 Archived' : ''}</p>
           <a href={comp.homepageUrl} target="_blank" rel="noreferrer" className="mt-1 block text-2xl md:text-3xl font-bold leading-tight hover:text-accent break-words">
-            {compTitle(comp.name, comp.shippingDeadline)} <span className="text-foreground/30 font-normal text-lg">↗</span>
+            {compTitle(comp.name, comp.shippingDeadline)}{' '}<span className="text-foreground/30 font-normal text-lg">↗</span>
           </a>
         </div>
         {canEditComp && (

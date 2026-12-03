@@ -311,27 +311,27 @@ export function BylawsBody() {
             <tr>
               <th className="p-3">Date</th>
               <th className="p-3">Version</th>
-              <th className="p-3">Editing Party</th>
+              <th className="p-3 hidden sm:table-cell">Editing Party</th>
               <th className="p-3">Changes</th>
             </tr>
           </thead>
           <tbody>
             <tr className="border-t border-border/40">
-              <td className="p-3">2023-09-13</td>
+              <td className="p-3 whitespace-nowrap">2023-09-13</td>
               <td className="p-3">1.0</td>
-              <td className="p-3">Jordan LaFontaine</td>
+              <td className="p-3 hidden sm:table-cell">Jordan LaFontaine</td>
               <td className="p-3">Document inception</td>
             </tr>
             <tr className="border-t border-border/40">
-              <td className="p-3">2023-09-19</td>
+              <td className="p-3 whitespace-nowrap">2023-09-19</td>
               <td className="p-3">1.1</td>
-              <td className="p-3">Jordan LaFontaine</td>
+              <td className="p-3 hidden sm:table-cell">Jordan LaFontaine</td>
               <td className="p-3">Dues and membership tier definitions</td>
             </tr>
             <tr className="border-t border-border/40">
-              <td className="p-3">2026-08-17</td>
+              <td className="p-3 whitespace-nowrap">2026-08-17</td>
               <td className="p-3">2.0 (draft)</td>
-              <td className="p-3">Jordan LaFontaine</td>
+              <td className="p-3 hidden sm:table-cell">Jordan LaFontaine</td>
               <td className="p-3">
                 Full rebuild: WCB rebrand/DBA; single Brusader tier + annual dues ($40/$65); rolling 12-month
                 membership; digital-voting participation quorum (25% / 72h); at-will Board with no fixed terms;

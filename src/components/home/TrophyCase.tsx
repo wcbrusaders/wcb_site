@@ -68,7 +68,7 @@ export function TrophyCase({ trophy, accolades, shaClub, shaLabel }: {
 
         <div className="mt-8">
           <h3 className="text-[11px] font-semibold uppercase tracking-widest text-foreground/45 mb-3">Club honors</h3>
-          <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {accolades.map((a) => (
               <li key={a.id}>
                 <AwardBadge icon={a.icon} title={accoladeTitle(a)} detail={accoladeDetail(a)} credit={accoladeCredit(a) || undefined} />
@@ -87,7 +87,7 @@ export function TrophyCase({ trophy, accolades, shaClub, shaLabel }: {
             <span aria-hidden="true">🎯</span>
             <span className="font-semibold text-foreground/90">{shaClubLine(shaClub)}</span>
             <span className="text-foreground/55 tabular-nums">· {plural(shaClub.points, "pt")}</span>
-            <span className="text-foreground/45">· {shaLabel}</span>
+            <span className="text-foreground/45"><span className="hidden sm:inline">· </span>{shaLabel}</span>
             <HomeIcon name="external" className="w-4 h-4 ml-auto text-foreground/40 group-hover:text-accent transition-colors" />
             <span className="sr-only"> (opens the SHA circuit standings in a new tab)</span>
           </a>

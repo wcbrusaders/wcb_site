@@ -46,7 +46,7 @@ function CheckItem({ c }: { c: CheckRow }) {
       <div className="flex items-center gap-3">
         <span className="text-xl" aria-hidden>{ICON[c.state]}</span>
         <div className="flex-1 min-w-0">
-          <Link href={compHref(c.compId)} className="text-sm font-medium hover:text-accent break-words">{c.compTitle}</Link>
+          <Link href={compHref(c.compId)} className="block text-sm font-medium hover:text-accent break-words">{c.compTitle}</Link>
           <p className="text-[11px] text-foreground/45">{checkLine(c)}</p>
         </div>
         <div className="flex flex-col sm:flex-row items-end sm:items-center gap-1.5 shrink-0">
