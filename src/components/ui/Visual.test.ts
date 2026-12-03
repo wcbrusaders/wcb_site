@@ -18,3 +18,10 @@ test('initials + medal lookup', () => {
   expect(initials('Jordan La Fontaine')).toBe('JF'); expect(initials(null)).toBe('?')
   expect(medalInfo('gold')?.label).toBe('Gold'); expect(medalInfo('nope')).toBeNull()
 })
+
+import { uniquePeople } from './Visual'
+test('uniquePeople: one badge per person, first-seen order, with entry counts', () => {
+  expect(uniquePeople(['Jordan L', 'Peter', 'Jordan L', 'Jordan L', null, 'Peter'])).toEqual([
+    { name: 'Jordan L', count: 3 }, { name: 'Peter', count: 2 }, { name: null, count: 1 },
+  ])
+})

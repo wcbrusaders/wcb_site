@@ -382,7 +382,7 @@ export function CompetitionCard({ comp, viewerIsBoard, viewerId, donateUrl }: { 
           <details className="mt-3 group/who">
             <summary className="cursor-pointer list-none flex items-center gap-2.5 flex-wrap">
               <AvatarStack names={comp.allEntries.map((e) => e.memberName ?? 'Member')} size={26} />
-              <span className="text-sm text-foreground/60 hover:text-foreground">Who entered · {comp.allEntries.length}</span>
+              <span className="text-sm text-foreground/60 hover:text-foreground">Who entered · {(() => { const p = new Set(comp.allEntries.map((e) => e.memberName ?? 'Member')).size; const b = comp.allEntries.length; return `${p} brewer${p === 1 ? '' : 's'} · ${b} beer${b === 1 ? '' : 's'}` })()}</span>
               <span aria-hidden className="text-foreground/40 text-xs transition-transform group-open/who:rotate-90">▶</span>
             </summary>
             <ul className="mt-2.5 space-y-1.5">

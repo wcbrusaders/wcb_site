@@ -167,12 +167,26 @@ export function Avatar({ name, size = 28 }: { name: string | null | undefined; s
     </span>
   )
 }
+/** Collapse a per-ENTRY name list to one row per PERSON (first-seen order) + their entry count. */
+export function uniquePeople(names: (string | null | undefined)[]): { name: string | null; count: number }[] {
+  const byName = new Map<string | null, number>()
+  for (const n of names) { const k = n ?? null; byName.set(k, (byName.get(k) ?? 0) + 1) }
+  return [...byName].map(([name, count]) => ({ name, count }))
+}
+
+// One disc per PERSON (callers pass one name per entry; a member with 5 beers is one badge,
+// its tooltip says "· 5 entries").
 export function AvatarStack({ names, max = 6, size = 28 }: { names: (string | null | undefined)[]; max?: number; size?: number }) {
-  const shown = names.slice(0, max)
-  const extra = names.length - shown.length
+  const people = uniquePeople(names)
+  const shown = people.slice(0, max)
+  const extra = people.length - shown.length
   return (
-    <span className="inline-flex items-center -space-x-2" aria-label={names.filter(Boolean).join(', ')}>
-      {shown.map((n, i) => <Avatar key={i} name={n} size={size} />)}
+    <span className="inline-flex items-center -space-x-2" aria-label={people.map((p) => p.name ?? 'Member').join(', ')}>
+      {shown.map((p, i) => (
+        <span key={i} title={`${p.name ?? 'Member'}${p.count > 1 ? ` · ${p.count} entries` : ''}`} className="inline-flex">
+          <Avatar name={p.name} size={size} />
+        </span>
+      ))}
       {extra > 0 && (
         <span className="inline-grid place-items-center rounded-full bg-[#2c2c2c] text-foreground/70 font-semibold ring-2 ring-background"
           style={{ width: size, height: size, fontSize: Math.round(size * 0.36) }}>+{extra}</span>
