@@ -5,7 +5,7 @@ import { buildDonateUrl } from '@/lib/paypal-donate-url'
 import { AddCompetitionForm } from '@/components/members/AddCompetitionForm'
 import { CompetitionCard } from '@/components/members/CompetitionCard'
 import { OfficerCompetitions } from '@/components/members/OfficerCompetitions'
-import { PageHeader, EmptyState } from '@/components/ui'
+import { PageHeader, EmptyState, SectionLabel } from '@/components/ui'
 import { CompetitionHistory } from '@/components/members/CompetitionHistory'
 
 // The club PayPal merchant id is a public payment identifier but is kept a
@@ -29,12 +29,14 @@ export default async function CompetitionsPage() {
 
   return (
     <div className="max-w-4xl mx-auto px-4 md:px-6 py-8">
-      <PageHeader eyebrow="🏆 Members" title="Competitions" lead="Track the comps you've entered and your beers. Officers coordinate club shipping." />
+      <AddCompetitionForm>
+        <PageHeader eyebrow="🏆 Members" title="Competitions" lead="Your comps, your beers, your medals." />
+      </AddCompetitionForm>
 
-      <div className="mb-6"><AddCompetitionForm /></div>
+      <SectionLabel icon="⏳">Active · {comps.length}</SectionLabel>
 
       {comps.length === 0 ? (
-        <EmptyState icon="🏆">No active competitions. Add one above.</EmptyState>
+        <EmptyState icon="🏆">No active competitions — tap “+ Add comp” to start one.</EmptyState>
       ) : (
         <div className="space-y-4">
           {comps.map((c) => {
@@ -48,7 +50,7 @@ export default async function CompetitionsPage() {
         </div>
       )}
 
-      <CompetitionHistory past={past} mine={mine} />
+      <CompetitionHistory past={past} mine={mine} viewerId={memberId} isBoard={isBoard} />
 
       {isBoard && <OfficerCompetitions comps={await listOfficerComps()} />}
     </div>

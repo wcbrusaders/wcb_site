@@ -5,7 +5,7 @@ import { auth } from '@/lib/auth'
 import {
   addCompetition, editCompetition, setCompDates, deleteCompetition, addEntry, editEntry, deleteEntry,
   addShipment, editShipment, deleteShipment,
-  type NewCompetitionInput, type NewEntryInput, type CompDetailsPatch,
+  type NewCompetitionInput, type NewEntryInput, type EntryPatch, type CompDetailsPatch,
 } from '@/lib/competitions'
 
 async function requireMember() {
@@ -69,9 +69,11 @@ export async function addEntryAction(competitionId: string, input: NewEntryInput
   if (r.ok) revalidateComps()
   return r
 }
-export async function editEntryAction(entryId: string, patch: Partial<NewEntryInput>) {
-  const { memberId } = await requireMember()
-  const r = await editEntry(entryId, patch, memberId)
+// Owner edits any allowlisted field; board may also set another member's result/score.
+// The core (editEntry) allowlists + validates the untrusted patch.
+export async function editEntryAction(entryId: string, patch: EntryPatch) {
+  const { memberId, isBoard } = await requireMember()
+  const r = await editEntry(entryId, patch, { memberId, isBoard })
   if (r.ok) revalidateComps()
   return r
 }

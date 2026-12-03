@@ -105,3 +105,49 @@ export function deliverBannerState(
   if (shippedAt) return 'hidden'
   return daysUntil(deliverByDate, now) >= 0 ? 'upcoming' : 'passed'
 }
+
+// ── Stepper model for an active comp card: Register → Beer arrives by → Awards ──────────
+// Each step is done once its date has passed (beer-arrives is also done once the club
+// shipment has shipped). The FIRST not-done step is `current`; the rest are `future`.
+// Awards with no date yet is never done (date: null → the card shows "TBD").
+export type CompStepKey = 'register' | 'arrives' | 'awards'
+export interface CompStep { key: CompStepKey; label: string; date: Date | string | null; state: 'done' | 'current' | 'future' }
+export function compSteps(
+  c: { registrationDeadline: Date | string; shippingDeadline: Date | string; shippedAt: Date | string | null; resultsDate?: Date | string | null },
+  now: Date = new Date(),
+): CompStep[] {
+  const awards = c.resultsDate ?? null
+  const raw: { key: CompStepKey; label: string; date: Date | string | null; done: boolean }[] = [
+    { key: 'register', label: 'Register', date: c.registrationDeadline, done: daysUntil(c.registrationDeadline, now) < 0 },
+    { key: 'arrives', label: 'Beer arrives by', date: c.shippingDeadline, done: !!c.shippedAt || daysUntil(c.shippingDeadline, now) < 0 },
+    { key: 'awards', label: 'Awards', date: awards, done: awards != null && daysUntil(awards, now) < 0 },
+  ]
+  const cur = raw.findIndex((s) => !s.done)
+  return raw.map((s, i) => ({ key: s.key, label: s.label, date: s.date, state: s.done ? 'done' : i === cur ? 'current' : 'future' }))
+}
+
+// Podium results that count as a "medal" in the history stats (HM / advanced don't).
+export const MEDAL_RESULTS = ['bos', 'gold', 'silver', 'bronze'] as const
+export function isMedal(result: string | null | undefined): boolean {
+  return !!result && (MEDAL_RESULTS as readonly string[]).includes(result)
+}
+
+/** Headline numbers for a member's competition history. */
+export function entryStats(entries: { compId: string; result: string | null }[]): { comps: number; beers: number; medals: number } {
+  return {
+    comps: new Set(entries.map((e) => e.compId)).size,
+    beers: entries.length,
+    medals: entries.filter((e) => isMedal(e.result)).length,
+  }
+}
+
+/** Group items by UTC year of a date key, newest year first, preserving item order within a year. */
+export function groupByYear<T>(items: T[], dateOf: (t: T) => Date | string): { year: number; items: T[] }[] {
+  const groups: { year: number; items: T[] }[] = []
+  for (const it of items) {
+    const y = new Date(dateOf(it)).getUTCFullYear()
+    const g = groups.find((x) => x.year === y)
+    if (g) g.items.push(it); else groups.push({ year: y, items: [it] })
+  }
+  return groups.sort((a, b) => b.year - a.year)
+}

@@ -5,7 +5,8 @@ import {
   listMemberComps, listPastComps, listOfficerComps, computeBannerItems,
   addCompetition, editCompetition, deleteCompetition, addEntry, editEntry, deleteEntry,
   rollupShipments, addShipment, editShipment, deleteShipment,
-  isArchived, setAwardsDate, listMyEntries, setCompDates,
+  isArchived, setAwardsDate, listMyEntries, setCompDates, resultsOpen,
+  type EntryPatch,
 } from './competitions'
 
 test('trackingUrl builds carrier URLs and returns null for unknown/empty', () => {
@@ -603,4 +604,91 @@ test('setCompDates: any invalid date rejects the whole edit and changes nothing'
   }
   expect(comps[0].shippingDeadline.toISOString()).toBe(before)
   expect(await setCompDates('c1', {}, { memberId: 'm1', isBoard: false }, { db: store })).toEqual({ ok: false, reason: 'validation' })
+})
+
+// ── editEntry: untrusted patch is allowlisted + validated; results (medals) ─────────────
+describe('editEntry allowlist + results', () => {
+  // comp c1 ships 2026-09-20; AFTER = past that deadline (results open), BEFORE = not yet.
+  const AFTER = new Date('2026-09-25T00:00:00Z')
+  const BEFORE = new Date('2026-09-15T00:00:00Z')
+  const setup = () => {
+    const entries = [entry({ id: 'e1', memberId: 'm1', competitionId: 'c1' })]
+    return { entries, d: db([comp(), comp({ id: 'c2' })], entries) }
+  }
+
+  test('smuggled memberId / competitionId / id are ignored; allowlisted fields still save', async () => {
+    const { entries, d } = setup()
+    const r = await editEntry('e1', { beerName: '  Haze Craze ', memberId: 'attacker', competitionId: 'c2', id: 'hijack', createdAt: new Date(0) } as unknown as EntryPatch, 'm1', { db: d, now: AFTER })
+    expect(r).toEqual({ ok: true })
+    expect(entries[0]).toMatchObject({ id: 'e1', memberId: 'm1', competitionId: 'c1', beerName: 'Haze Craze' })
+    expect((entries[0] as Record<string, unknown>).createdAt).toBeUndefined()
+  })
+
+  test('a patch of ONLY smuggled fields is a validation no-op', async () => {
+    const { entries, d } = setup()
+    expect(await editEntry('e1', { memberId: 'attacker', competitionId: 'c2' } as unknown as EntryPatch, 'm1', { db: d, now: AFTER })).toEqual({ ok: false, reason: 'validation' })
+    expect(entries[0]).toMatchObject({ memberId: 'm1', competitionId: 'c1' })
+  })
+
+  test('rejects bad field values (blank name, unknown channel, non-boolean flags)', async () => {
+    const { d } = setup()
+    const bad = [{ beerName: '  ' }, { style: 42 }, { channel: 'carrier_pigeon' }, { registered: 'yes' }, { bottled: 1 }]
+    for (const p of bad) expect(await editEntry('e1', p as unknown as EntryPatch, 'm1', { db: d, now: AFTER })).toEqual({ ok: false, reason: 'validation' })
+  })
+
+  test('owner sets a result + score once the shipping deadline has passed; null clears', async () => {
+    const { entries, d } = setup()
+    expect(await editEntry('e1', { result: 'gold', score: 42.5 }, 'm1', { db: d, now: AFTER })).toEqual({ ok: true })
+    expect(entries[0]).toMatchObject({ result: 'gold', score: 42.5 })
+    expect(await editEntry('e1', { result: null, score: null }, 'm1', { db: d, now: AFTER })).toEqual({ ok: true })
+    expect(entries[0]).toMatchObject({ result: null, score: null })
+  })
+
+  test('rejects an unknown result or an out-of-range / non-numeric score', async () => {
+    const { entries, d } = setup()
+    const bad = [{ result: 'platinum' }, { result: 'GOLD' }, { result: 7 }, { score: -1 }, { score: 50.5 }, { score: NaN }, { score: Infinity }, { score: '40' }]
+    for (const p of bad) expect(await editEntry('e1', p as unknown as EntryPatch, 'm1', { db: d, now: AFTER })).toEqual({ ok: false, reason: 'validation' })
+    expect((entries[0] as Record<string, unknown>).result).toBeUndefined()
+    expect((entries[0] as Record<string, unknown>).score).toBeUndefined()
+    // boundaries are inclusive
+    expect(await editEntry('e1', { score: 0 }, 'm1', { db: d, now: AFTER })).toEqual({ ok: true })
+    expect(await editEntry('e1', { score: 50 }, 'm1', { db: d, now: AFTER })).toEqual({ ok: true })
+  })
+
+  test('results are refused before the shipping deadline has passed', async () => {
+    const { entries, d } = setup()
+    expect(await editEntry('e1', { result: 'gold' }, 'm1', { db: d, now: BEFORE })).toEqual({ ok: false, reason: 'validation' })
+    expect((entries[0] as Record<string, unknown>).result).toBeUndefined()
+    // non-result edits are unaffected by the deadline
+    expect(await editEntry('e1', { bottled: true }, 'm1', { db: d, now: BEFORE })).toEqual({ ok: true })
+  })
+
+  test('board may set ANOTHER member result/score, but not their other fields; plain members may not', async () => {
+    const { entries, d } = setup()
+    const board = { memberId: 'b1', isBoard: true }
+    expect(await editEntry('e1', { result: 'bos', score: 47 }, board, { db: d, now: AFTER })).toEqual({ ok: true })
+    expect(entries[0]).toMatchObject({ result: 'bos', score: 47, memberId: 'm1' })
+    expect(await editEntry('e1', { beerName: 'Renamed' }, board, { db: d, now: AFTER })).toEqual({ ok: false, reason: 'forbidden' })
+    expect(await editEntry('e1', { result: 'gold', beerName: 'Renamed' }, board, { db: d, now: AFTER })).toEqual({ ok: false, reason: 'forbidden' })
+    expect(await editEntry('e1', { result: 'gold' }, { memberId: 'm2', isBoard: false }, { db: d, now: AFTER })).toEqual({ ok: false, reason: 'forbidden' })
+    expect(entries[0]).toMatchObject({ beerName: 'Hazy', result: 'bos' })
+  })
+
+  test('result/score surface on every entry view', async () => {
+    const entries = [entry({ id: 'e1', memberId: 'm1', result: 'silver', score: 39 })]
+    const comps = [comp({ resultsDate: new Date('2026-08-01T00:00:00Z') })]
+    const past = await listPastComps({ db: db(comps, entries, [{ id: 'm1', name: 'Jordan' }]), now: NOW })
+    expect(past[0].allEntries[0]).toMatchObject({ result: 'silver', score: 39 })
+    const mine = await listMyEntries('m1', { db: db(comps, entries), now: NOW })
+    expect(mine[0]).toMatchObject({ result: 'silver', score: 39 })
+    const active = await listMemberComps('m1', { db: db([comp()], [entry()]), now: NOW })
+    expect(active[0].myEntries[0]).toMatchObject({ result: null, score: null })
+  })
+
+  test('resultsOpen: strictly after the shipping deadline; accepts ISO strings', () => {
+    const ship = new Date('2026-09-20T00:00:00Z')
+    expect(resultsOpen(ship, BEFORE)).toBe(false)
+    expect(resultsOpen(ship, ship)).toBe(false)
+    expect(resultsOpen(ship.toISOString(), AFTER)).toBe(true)
+  })
 })

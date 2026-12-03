@@ -1,80 +1,115 @@
 import type { PastCompView, MyEntryView } from '@/lib/competitions'
-import { humanDate } from '@/lib/comp-format'
-import { SectionLabel, Badge } from '@/components/ui'
+import { resultsOpen } from '@/lib/competitions'
+import { humanDate, entryStats, groupByYear, isMedal } from '@/lib/comp-format'
+import { SectionLabel, Badge, EmptyState, StatTile, AvatarStack, Avatar, MedalBadge, medalInfo, RESULTS } from '@/components/ui'
+import { EntryResultControl } from '@/components/members/EntryResultControl'
 
 // Competition history (server component). Two views of the same data:
-//  - "My entries": everything the viewer has entered, across active AND past comps, grouped by comp.
-//  - "Past competitions": every archived comp with the club's full "who entered what".
-// Past comps used to collapse into a bare list of names, so entries vanished after the awards.
+//  - "My entries": headline stats + every beer the viewer has entered (active AND past), by year.
+//  - "Past competitions": every archived comp as a card with its entrants + medals.
+// Results (medal + score) are reported per entry by its owner (or board) once the comp is past
+// its shipping deadline — EntryResultControl renders the inline editor; the server re-checks.
 
-const yearOf = (d: Date | string) => new Date(d).getUTCFullYear()
+const STYLE_COLOR = '#93c5fd'
+const when = (e: { resultsDate: Date | string | null; shippingDeadline: Date | string }) => e.resultsDate ?? e.shippingDeadline
 
-export function CompetitionHistory({ past, mine }: { past: PastCompView[]; mine: MyEntryView[] }) {
-  // group my entries by comp, preserving the newest-first order
-  const myGroups: { compId: string; first: MyEntryView; beers: MyEntryView[] }[] = []
-  for (const e of mine) {
-    const g = myGroups.find((x) => x.compId === e.compId)
-    if (g) g.beers.push(e); else myGroups.push({ compId: e.compId, first: e, beers: [e] })
-  }
-  const years = [...new Set(mine.map((e) => yearOf(e.resultsDate ?? e.shippingDeadline)))]
+// "🥇×2 🥈×1" — compact medal tally for a past comp, podium order.
+function MedalTally({ results }: { results: (string | null)[] }) {
+  const counts = RESULTS.map((k) => ({ k, n: results.filter((r) => r === k).length })).filter((x) => x.n > 0)
+  if (counts.length === 0) return null
+  return (
+    <span className="inline-flex items-center gap-2 text-xs font-semibold text-foreground/75">
+      {counts.map(({ k, n }) => { const m = medalInfo(k)!; return <span key={k} title={`${m.label} ×${n}`}><span aria-hidden>{m.icon}</span>×{n}</span> })}
+    </span>
+  )
+}
+
+export function CompetitionHistory({ past, mine, viewerId, isBoard }: { past: PastCompView[]; mine: MyEntryView[]; viewerId: string; isBoard: boolean }) {
+  const stats = entryStats(mine)
+  const years = groupByYear(mine, when)
 
   return (
     <div className="mt-10">
       <SectionLabel icon="🍺">My entries</SectionLabel>
       {mine.length === 0 ? (
-        <p className="text-sm text-foreground/50">You haven&apos;t logged any entries yet.</p>
+        <EmptyState icon="🍺">You haven&apos;t logged any entries yet — add one to an active comp above.</EmptyState>
       ) : (
-        <details open className="rounded-xl border border-border/60 bg-background/40 p-4">
-          <summary className="cursor-pointer text-sm text-foreground/70">
-            {mine.length} entr{mine.length === 1 ? 'y' : 'ies'} across {myGroups.length} competition{myGroups.length === 1 ? '' : 's'}
-            {years.length > 0 && <span className="text-foreground/40"> · {years.join(', ')}</span>}
-          </summary>
-          <ul className="mt-3 space-y-3">
-            {myGroups.map((g) => (
-              <li key={g.compId}>
-                <div className="flex items-center gap-2 flex-wrap text-sm">
-                  <a href={g.first.homepageUrl} target="_blank" rel="noreferrer" className="font-semibold hover:text-accent">{g.first.compName}</a>
-                  <span className="text-foreground/40">· awards {g.first.resultsDate ? humanDate(g.first.resultsDate) : 'TBD'}</span>
-                  {!g.first.isPast && <Badge color="#4ade80">Active</Badge>}
-                </div>
-                <ul className="mt-1 ml-3 space-y-0.5">
-                  {g.beers.map((b) => (
-                    <li key={b.entryId} className="text-sm"><span className="font-medium">{b.beerName}</span> <span className="text-foreground/50">· {b.style}</span></li>
-                  ))}
-                </ul>
-              </li>
-            ))}
-          </ul>
-        </details>
+        <>
+          <div className="grid grid-cols-3 gap-2 md:gap-3">
+            <StatTile label="Comps" value={stats.comps} icon="🏁" />
+            <StatTile label="Beers" value={stats.beers} icon="🍺" />
+            <StatTile label="Medals" value={stats.medals} icon="🏅" />
+          </div>
+          {years.map(({ year, items }) => (
+            <div key={year} className="mt-5">
+              <p className="text-xs font-bold tabular-nums text-foreground/45 mb-2">{year}</p>
+              <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {items.map((b) => (
+                  <li key={b.entryId} className={`rounded-2xl border p-3.5 bg-[linear-gradient(#1c1c1c,#161616)] ${isMedal(b.result) ? 'border-[#ffd34d]/35' : 'border-[#2c2c2c]'}`}>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-semibold leading-snug break-words">{b.beerName}</p>
+                        <a href={b.homepageUrl} target="_blank" rel="noreferrer" className="text-xs text-foreground/50 hover:text-accent break-words">{b.compName} ↗</a>
+                      </div>
+                      {!b.isPast && <Badge color="#4ade80">Active</Badge>}
+                    </div>
+                    <div className="flex items-center gap-1.5 flex-wrap mt-2">
+                      <Badge color={STYLE_COLOR}>{b.style}</Badge>
+                      <EntryResultControl entryId={b.entryId} result={b.result} score={b.score} canEdit={resultsOpen(b.shippingDeadline)} />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </>
       )}
 
       {past.length > 0 && (
         <>
-          <SectionLabel icon="🏅">Past competitions ({past.length})</SectionLabel>
-          <div className="space-y-2">
-            {past.map((c) => (
-              <details key={c.id} className="rounded-xl border border-border/60 bg-background/40 px-4 py-3">
-                <summary className="cursor-pointer text-sm flex items-baseline gap-2 flex-wrap">
-                  <span className="font-semibold">{c.name}</span>
-                  <span className="text-foreground/40">· awards {c.resultsDate ? humanDate(c.resultsDate) : '—'}</span>
-                  <span className="text-foreground/40">· {c.allEntries.length} entr{c.allEntries.length === 1 ? 'y' : 'ies'}</span>
-                </summary>
-                {c.allEntries.length === 0 ? (
-                  <p className="mt-2 text-sm text-foreground/50">No club entries were logged for this one.</p>
-                ) : (
-                  <ul className="mt-2 space-y-1">
-                    {[...c.allEntries].sort((a, b) => (a.memberName ?? '').localeCompare(b.memberName ?? '')).map((e) => (
-                      <li key={e.id} className="text-sm flex items-baseline gap-2 flex-wrap">
-                        <span className="text-foreground/50 min-w-[8rem]">{e.memberName ?? 'Member'}</span>
-                        <span className="font-medium">{e.beerName}</span>
-                        <span className="text-foreground/50">· {e.style}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <a href={c.homepageUrl} target="_blank" rel="noreferrer" className="mt-2 inline-block text-xs text-accent hover:underline">Competition site ↗</a>
-              </details>
-            ))}
+          <SectionLabel icon="🏅">Past competitions · {past.length}</SectionLabel>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
+            {past.map((c) => {
+              const entries = [...c.allEntries].sort((a, b) => (a.memberName ?? '').localeCompare(b.memberName ?? ''))
+              const canReport = resultsOpen(c.shippingDeadline)
+              return (
+                <details key={c.id} className="group rounded-2xl border border-[#2c2c2c] p-4 bg-[linear-gradient(#1c1c1c,#161616)] open:border-accent/30">
+                  <summary className="cursor-pointer list-none">
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="font-semibold leading-snug break-words">{c.name}</p>
+                      <Badge color="#ff9500">🍺 {c.allEntries.length}</Badge>
+                    </div>
+                    <p className="text-xs text-foreground/45 mt-0.5">🏆 Awards {c.resultsDate ? humanDate(c.resultsDate) : '—'}</p>
+                    <div className="flex items-center justify-between gap-2 mt-3 min-h-7">
+                      {entries.length > 0
+                        ? <AvatarStack names={entries.map((e) => e.memberName ?? 'Member')} size={26} />
+                        : <span className="text-xs text-foreground/40">No club entries</span>}
+                      <MedalTally results={c.allEntries.map((e) => e.result)} />
+                    </div>
+                    <span className="mt-2 inline-flex items-center gap-1 text-[11px] text-foreground/45 group-open:hidden">▾ Entries</span>
+                  </summary>
+                  {entries.length > 0 && (
+                    <ul className="mt-3 space-y-2 border-t border-border/50 pt-3">
+                      {entries.map((e) => (
+                        <li key={e.id} className="flex items-start gap-2">
+                          <Avatar name={e.memberName ?? 'Member'} size={24} />
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm leading-tight"><span className="font-medium">{e.beerName}</span> <span className="text-foreground/45 text-xs">· {e.memberName ?? 'Member'}</span></p>
+                            <div className="flex items-center gap-1.5 flex-wrap mt-1">
+                              <Badge color={STYLE_COLOR}>{e.style}</Badge>
+                              {(e.memberId === viewerId || isBoard) && canReport
+                                ? <EntryResultControl entryId={e.id} result={e.result} score={e.score} canEdit />
+                                : <MedalBadge result={e.result} score={e.score} />}
+                            </div>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <a href={c.homepageUrl} target="_blank" rel="noreferrer" className="mt-3 inline-block text-xs text-accent hover:underline">Competition site ↗</a>
+                </details>
+              )
+            })}
           </div>
         </>
       )}
