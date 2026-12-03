@@ -137,7 +137,7 @@ export type InboxFinding = {
   id: string; result: string; beerName: string; style: string; brewerName: string; clubText: string
   compId: string; compTitle: string; sourceUrl: string; bestGuessId: string | null; candidateIds: string[]
 }
-export type ResultsInbox = { checks: CheckRow[]; unresolved: InboxFinding[]; roster: { id: string; name: string }[] }
+export type ResultsInbox = { checks: CheckRow[]; unresolved: InboxFinding[]; awaiting: InboxFinding[]; roster: { id: string; name: string }[] }
 
 /** Board-only data for the Officer tab. Dates are ISO strings (client-safe). */
 export async function getResultsInbox(deps: { db?: Db; now?: Date } = {}): Promise<ResultsInbox> {
@@ -170,21 +170,24 @@ export async function getResultsInbox(deps: { db?: Db; now?: Date } = {}): Promi
     })
 
   const [rows, members] = await Promise.all([
-    db.resultFinding.findMany({ where: { status: 'unresolved' }, include: { competition: { select: { id: true, name: true, shippingDeadline: true } } }, orderBy: { createdAt: 'asc' } }),
+    db.resultFinding.findMany({ where: { status: { in: ['unresolved', 'suggested'] } }, include: { competition: { select: { id: true, name: true, shippingDeadline: true } } }, orderBy: { createdAt: 'asc' } }),
     db.member.findMany({ where: { name: { not: null }, OR: [{ current: true }, { membershipState: { not: 'former' } }] }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
   ])
   const roster = members.map((m) => ({ id: m.id, name: m.name as string }))
-  const unresolved: InboxFinding[] = rows.map((f) => {
+  const toView = (f: (typeof rows)[number]): InboxFinding => {
     const pool = roster.filter((m) => m.id !== f.rejectedByMemberId)
-    const m = matchMember(f.brewerName, pool)
+    // Suggested rows already have their match; unresolved ones get a fresh best guess.
+    const m = f.status === 'suggested' && f.matchedMemberId ? { memberId: f.matchedMemberId, candidates: [] as string[] } : matchMember(f.brewerName, pool)
     const candidateIds = m.memberId ? [m.memberId] : m.candidates
     return {
       id: f.id, result: f.result, beerName: f.beerName, style: f.style, brewerName: f.brewerName, clubText: f.clubText,
       compId: f.competition.id, compTitle: compTitle(f.competition.name, f.competition.shippingDeadline), sourceUrl: f.sourceUrl,
       bestGuessId: candidateIds[0] ?? null, candidateIds,
     }
-  })
-  return { checks, unresolved, roster }
+  }
+  const unresolved = rows.filter((f) => f.status === 'unresolved').map(toView)
+  const awaiting = rows.filter((f) => f.status === 'suggested').map(toView)
+  return { checks, unresolved, awaiting, roster }
 }
 
 /** Board: "Assign" → the board records it directly on that member (entry matched or created). */
@@ -197,12 +200,15 @@ export async function assignFinding(findingId: string, targetMemberId: string, b
     db.member.findUnique({ where: { id: targetMemberId }, select: { id: true } }),
   ])
   if (!f || !member) return { ok: false, reason: 'not_found' }
-  if (f.status !== 'unresolved') return { ok: false, reason: 'validation' }
-  const claim = await db.resultFinding.updateMany({ where: { id: findingId, status: 'unresolved' }, data: { status: 'confirmed', matchedMemberId: targetMemberId, resolvedAt: now, resolvedBy: board.memberId } })
+  // Board may sort an unmatched row OR confirm/reassign a suggestion still waiting on a member.
+  if (f.status !== 'unresolved' && f.status !== 'suggested') return { ok: false, reason: 'validation' }
+  const claim = await db.resultFinding.updateMany({ where: { id: findingId, status: f.status }, data: { status: 'confirmed', matchedMemberId: targetMemberId, resolvedAt: now, resolvedBy: board.memberId } })
   if (claim.count !== 1) return { ok: false, reason: 'validation' }
-  const r = await applyMedal(db, { ...f, matchedEntryId: null }, targetMemberId, { memberId: board.memberId, isBoard: true }, now)
+  // Keep the auto-matched entry only when confirming for the member it was matched to.
+  const keepEntry = f.status === 'suggested' && f.matchedMemberId === targetMemberId ? f.matchedEntryId : null
+  const r = await applyMedal(db, { ...f, matchedEntryId: keepEntry }, targetMemberId, { memberId: board.memberId, isBoard: true }, now)
   if (!r.ok) {
-    await db.resultFinding.update({ where: { id: findingId }, data: { status: 'unresolved', matchedMemberId: null, resolvedAt: null, resolvedBy: null } })
+    await db.resultFinding.update({ where: { id: findingId }, data: { status: f.status, matchedMemberId: f.matchedMemberId, resolvedAt: null, resolvedBy: null } })
     return { ok: false, reason: 'validation' }
   }
   await db.resultFinding.update({ where: { id: findingId }, data: { matchedEntryId: r.entryId } })
@@ -214,7 +220,7 @@ export async function dismissFinding(findingId: string, board: { memberId: strin
   const db = deps.db ?? prisma
   if (typeof findingId !== 'string' || !findingId) return { ok: false, reason: 'validation' }
   const r = await db.resultFinding.updateMany({
-    where: { id: findingId, status: 'unresolved' },
+    where: { id: findingId, status: { in: ['unresolved', 'suggested'] } },
     data: { status: 'dismissed', resolvedAt: deps.now ?? new Date(), resolvedBy: board.memberId },
   })
   return r.count === 1 ? { ok: true } : { ok: false, reason: 'not_found' }

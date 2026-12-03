@@ -88,16 +88,42 @@ describe('board inbox', () => {
     expect(kims[0]).toMatchObject({ result: 'gold', registered: true })
     expect(db.compEntry.rows.find((e: any) => e.id === 'e1').result).toBeNull()
   })
-  it('assign refuses unknown member / non-unresolved finding', async () => {
+  it('assign refuses unknown member / already-confirmed finding', async () => {
     const db = seed([finding({ status: 'unresolved', matchedMemberId: null })])
     expect(await assignFinding('f1', 'ghost', { memberId: 'board' }, { db, now: NOW })).toMatchObject({ ok: false, reason: 'not_found' })
-    const db2 = seed()
+    const db2 = seed([finding({ status: 'confirmed' })])
     expect(await assignFinding('f1', 'dana', { memberId: 'board' }, { db: db2, now: NOW })).toMatchObject({ ok: false, reason: 'validation' })
   })
   it('dismiss', async () => {
     const db = seed([finding({ status: 'unresolved', matchedMemberId: null })])
     expect(await dismissFinding('f1', { memberId: 'board' }, { db, now: NOW })).toEqual({ ok: true })
     expect(db.resultFinding.rows[0]).toMatchObject({ status: 'dismissed', resolvedBy: 'board' })
+  })
+  it('board can confirm a SUGGESTED finding for its matched member (keeps the matched entry)', async () => {
+    const db = seed()
+    expect(await assignFinding('f1', 'dana', { memberId: 'board' }, { db, now: NOW })).toEqual({ ok: true })
+    expect(db.compEntry.rows.find((e: any) => e.id === 'e1').result).toBe('gold')
+    expect(db.resultFinding.rows[0]).toMatchObject({ status: 'confirmed', matchedMemberId: 'dana', matchedEntryId: 'e1', resolvedBy: 'board' })
+  })
+  it('board can REASSIGN a suggested finding to someone else (not the auto-matched entry)', async () => {
+    const db = seed()
+    expect(await assignFinding('f1', 'kim', { memberId: 'board' }, { db, now: NOW })).toEqual({ ok: true })
+    expect(db.compEntry.rows.find((e: any) => e.id === 'e1').result).toBeNull()
+    expect(db.compEntry.rows.filter((e: any) => e.memberId === 'kim')[0]).toMatchObject({ result: 'gold' })
+    expect(db.resultFinding.rows[0]).toMatchObject({ status: 'confirmed', matchedMemberId: 'kim' })
+  })
+  it('board can dismiss a suggested finding; confirmed ones are final', async () => {
+    const db = seed()
+    expect(await dismissFinding('f1', { memberId: 'board' }, { db, now: NOW })).toEqual({ ok: true })
+    const db2 = seed([finding({ status: 'confirmed' })])
+    expect(await assignFinding('f1', 'kim', { memberId: 'board' }, { db: db2, now: NOW })).toMatchObject({ ok: false })
+    expect(await dismissFinding('f1', { memberId: 'board' }, { db: db2, now: NOW })).toMatchObject({ ok: false })
+  })
+  it('inbox lists findings awaiting a member, preselecting the matched member', async () => {
+    const db = seed([finding(), finding({ id: 'f2', place: '2nd', status: 'unresolved', matchedMemberId: null, brewerName: 'Kim M.' })])
+    const inbox = await getResultsInbox({ db, now: NOW })
+    expect(inbox.awaiting.map((f) => [f.id, f.bestGuessId])).toEqual([['f1', 'dana']])
+    expect(inbox.unresolved.map((f) => f.id)).toEqual(['f2'])
   })
   it('inbox: best guess excludes whoever said "Not mine"; dates are strings', async () => {
     const db = seed([finding({ status: 'unresolved', matchedMemberId: null, rejectedByMemberId: 'dana' }), finding({ id: 'f2', place: '2nd', status: 'unresolved', matchedMemberId: null, brewerName: 'Kim M.' })])
