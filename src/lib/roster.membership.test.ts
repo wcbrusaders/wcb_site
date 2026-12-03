@@ -127,7 +127,8 @@ describe('moveRowToTab', () => {
 
     const newRow = await moveRowToTab('current', 2, 'lapsed', { getTab, appendRow, deleteRow })
 
-    expect(appendRow).toHaveBeenCalledWith('Lapsed Members', ['Jane Doe', 'Full', 'jane@x.com', '2020-01-01', 'FALSE', '', '', ''])
+    // Mapped by HEADER into the Lapsed tab's own column order (Current/Payment Emails don't exist there).
+    expect(appendRow).toHaveBeenCalledWith('Lapsed Members', ['Jane Doe', 'Full', 'jane@x.com', '2020-01-01', '', ''])
     expect(deleteRow).toHaveBeenCalledWith('Sheet1', 2)
     expect(newRow).toBe(3)
   })
@@ -147,8 +148,43 @@ describe('moveRowToTab', () => {
 
     const newRow = await moveRowToTab('lapsed', 2, 'current', { getTab, appendRow, deleteRow })
 
-    expect(appendRow).toHaveBeenCalledWith('Sheet1', ['Bob', 'Full', 'bob@x.com', '2020-01-01', '', ''])
+    expect(appendRow).toHaveBeenCalledWith('Sheet1', ['Bob', 'Full', 'bob@x.com', '2020-01-01', 'Yes', '', '', ''])
     expect(deleteRow).toHaveBeenCalledWith('Lapsed Members', 2)
     expect(newRow).toBe(2)
+  })
+
+  // Real layouts: the two tabs share most columns but NOT positions/names past "Board Member" (Lapsed
+  // has a blank column, "Current?" and "Tenure at Lapse (mo)"). A positional copy shoved Join Date etc.
+  // under the wrong headers; a misplaced append hid whole rows from the site (Moe/Scott, Dec 2026).
+  const S1 = ['Name', 'Tier', 'Email Address', 'Payment Date', 'Expires', 'Current', 'Last Reminder Sent', 'Reminder Count', 'Partner Email', 'Linked To', 'Opt Out', 'Drive Access Status', 'Google Email', 'Partner Google Email', 'Calendar Access Status', 'Board Member', 'Tenure (months)', 'Join Date', 'Referred By', 'Role', 'Payment Emails']
+  const LP = ['Name', 'Tier', 'Email Address', 'Payment Date', 'Expires', 'Current?', 'Last Reminder Sent', 'Reminder Count', 'Partner Email', 'Linked To', 'Opt Out', 'Drive Access Status', 'Google Email', 'Partner Google Email', 'Calendar Access Status', 'Board Member', '', 'Join Date', 'Tenure at Lapse (mo)']
+  it('current → lapsed with the real layouts: every field lands under its own header', async () => {
+    const moe = ['Moe M', 'Single', 'moe@x.com', '10/1/2025', '10/01/2026', 'Yes', '10/5/2026', '5', '', '', '', 'Granted', 'moe.g@x.com', '', 'Granted', '', '12', '9/11/2025', 'Pat', '', 'alias@x.com']
+    const getTab = vi.fn(async (t: string) => (t === 'Sheet1' ? [S1, moe] : [LP]))
+    const appendRow = vi.fn(async () => 9)
+    await moveRowToTab('current', 2, 'lapsed', { getTab, appendRow, deleteRow: vi.fn(async () => {}) })
+    const out = (appendRow.mock.calls[0] as unknown as [string, string[]])[1]
+    const at = (h: string) => out[LP.indexOf(h)]
+    expect(out).toHaveLength(LP.length)
+    expect(at('Name')).toBe('Moe M')
+    expect(at('Email Address')).toBe('moe@x.com')
+    expect(at('Google Email')).toBe('moe.g@x.com')
+    expect(at('Join Date')).toBe('9/11/2025')
+    expect(at('Current?')).toBe('No')                 // it's the lapsed tab
+    expect(at('Tenure at Lapse (mo)')).toBe('12')     // carried from Tenure (months)
+    expect(out[16]).toBe('')                          // blank-header column stays blank
+  })
+  it('lapsed → current with the real layouts: Join Date back under Join Date, Current = Yes', async () => {
+    const row = ['Scott A', 'Single', 's@x.com', '10/9/2025', '10/09/2026', 'No', '', '5', '', '', '', 'Granted', 's.g@x.com', '', 'Granted', '', '', '6/5/2024', '28']
+    const getTab = vi.fn(async (t: string) => (t === 'Lapsed Members' ? [LP, row] : [S1]))
+    const appendRow = vi.fn(async () => 40)
+    await moveRowToTab('lapsed', 2, 'current', { getTab, appendRow, deleteRow: vi.fn(async () => {}) })
+    const out = (appendRow.mock.calls[0] as unknown as [string, string[]])[1]
+    const at = (h: string) => out[S1.indexOf(h)]
+    expect(out).toHaveLength(S1.length)
+    expect(at('Join Date')).toBe('6/5/2024')
+    expect(at('Google Email')).toBe('s.g@x.com')
+    expect(at('Current')).toBe('Yes')
+    expect(at('Referred By')).toBe('')                // NOT the old "Tenure at Lapse" value
   })
 })

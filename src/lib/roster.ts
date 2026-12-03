@@ -727,21 +727,28 @@ async function realGetSheetId(sheets: ReturnType<typeof sheetsClient>, tabTitle:
   return id
 }
 
+// Append one row starting at column A, right after the tab's last row with data. Deliberately NOT
+// values.append: that guesses a "table" on the tab and, on the Lapsed tab (blank-header column),
+// started each new row further right (cols R, AH, AX, BN…) — rows the site then couldn't read.
+// appendCells always writes from column A.
 async function realAppendRow(tabName: string, values: string[]): Promise<number> {
   if (!SHEET_ID) throw new Error('MEMBER_ROSTER_SHEET_ID not set')
   const sheets = sheetsClient()
-  const res = await sheets.spreadsheets.values.append({
+  const existing = await realGetTab(tabName) // values API trims to the last row with data
+  const sheetId = await realGetSheetId(sheets, tabName)
+  await sheets.spreadsheets.batchUpdate({
     spreadsheetId: SHEET_ID,
-    range: tabName,
-    valueInputOption: 'RAW',
-    insertDataOption: 'INSERT_ROWS',
-    requestBody: { values: [values] },
+    requestBody: {
+      requests: [{
+        appendCells: {
+          sheetId,
+          rows: [{ values: values.map((v) => ({ userEnteredValue: { stringValue: String(v ?? '') } })) }],
+          fields: 'userEnteredValue',
+        },
+      }],
+    },
   })
-  // updatedRange looks like "'Lapsed Members'!A5:H5" — pull the trailing row number.
-  const updatedRange = res.data.updates?.updatedRange ?? ''
-  const match = updatedRange.match(/(\d+)(?::[A-Z]+\d+)?$/)
-  if (!match) throw new Error(`Could not determine appended row number from range "${updatedRange}"`)
-  return parseInt(match[1], 10)
+  return existing.length + 1
 }
 
 async function realDeleteRow(tabName: string, rowNumber: number): Promise<void> {
@@ -774,6 +781,22 @@ async function realDeleteRow(tabName: string, rowNumber: number): Promise<void> 
 //
 // Order matters: append THEN delete, so a mid-operation failure leaves the
 // row duplicated (recoverable by inspection) rather than lost entirely.
+// The current and lapsed tabs share most columns but not positions or every name (Lapsed has a
+// blank-header column, "Current?" for "Current", and "Tenure at Lapse (mo)"). Copy BY HEADER NAME —
+// a positional copy filed fields under the wrong headers. Columns the target lacks are dropped.
+export function mapRowBetweenTabs(fromHeaders: string[], row: string[], toHeaders: string[], toTab: 'current' | 'lapsed'): string[] {
+  const src = new Map<string, string>()
+  fromHeaders.forEach((h, i) => { const k = String(h).trim(); if (k) src.set(k, String(row[i] ?? '')) })
+  const get = (k: string) => src.get(k) ?? ''
+  return toHeaders.map((h) => {
+    const k = String(h).trim()
+    if (!k) return ''
+    if (k === 'Current' || k === 'Current?') return toTab === 'current' ? 'Yes' : 'No'
+    if (k === 'Tenure at Lapse (mo)') return get(k) || get('Tenure (months)')
+    return get(k)
+  })
+}
+
 export async function moveRowToTab(
   fromTab: 'current' | 'lapsed',
   rowNumber: number,
@@ -791,7 +814,9 @@ export async function moveRowToTab(
   const row = values[rowNumber - 1]
   if (!row) throw new Error(`Row ${rowNumber} not found in tab "${fromName}"`)
 
-  const newRowNumber = await appendRow(toName, row)
+  const toValues = toName === fromName ? values : await getTab(toName)
+  const mapped = mapRowBetweenTabs(values[0] ?? [], row, toValues[0] ?? [], toTab)
+  const newRowNumber = await appendRow(toName, mapped)
   await deleteRow(fromName, rowNumber)
   return newRowNumber
 }
