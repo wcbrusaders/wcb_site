@@ -73,6 +73,24 @@ async function queuePending(payload: Ipn, candidates: PendingCandidate[]): Promi
   })
 }
 
+// Board-visible log of each dues IPN and its outcome (Recent payments panel). Upsert on txnId so a
+// pending→completed sequence for the same txn ends on the final outcome; never logs a re-delivered
+// duplicate over the real outcome. Fail-soft: logging must never fail the webhook.
+async function logPaymentEvent(ipn: Ipn, outcome: string): Promise<void> {
+  if (!ipn.txnId || outcome === 'duplicate') return
+  try {
+    const data = {
+      amount: ipn.amount, fee: ipn.fee || 0,
+      payerName: `${ipn.firstName} ${ipn.lastName}`.trim() || null,
+      payerEmail: ipn.email || null,
+      outcome,
+    }
+    await prisma.paymentEvent.upsert({ where: { txnId: ipn.txnId }, create: { txnId: ipn.txnId, ...data }, update: data })
+  } catch (e) {
+    console.error('paypal ipn: PaymentEvent log failed', { txnId: ipn.txnId, error: e instanceof Error ? e.message : String(e) })
+  }
+}
+
 function buildDeps(): ProcessDeps {
   return {
     readMembers: () => readMembersForMatching(),
@@ -129,11 +147,14 @@ export async function POST(req: Request): Promise<NextResponse> {
 
   if (!isProcessablePayment(ipn)) {
     console.log('paypal ipn: not a processable payment', { txnId: ipn.txnId, status: ipn.status, txnType: ipn.txnType })
+    // Only money-moving notices (refunds/reversals/pending payments) — not $0 subscription chatter.
+    if (ipn.amount !== 0) await logPaymentEvent(ipn, `not-processed:${ipn.status || ipn.txnType || 'unknown'}`)
     return NextResponse.json({ ok: true }, { status: 200 })
   }
 
   try {
     const result = await processPayment(ipn, buildDeps())
+    await logPaymentEvent(ipn, result.outcome)
     // Never log the raw payload (contains PII) — outcome + txnId only.
     console.log('paypal ipn processed', { txnId: ipn.txnId, outcome: result.outcome })
     // Dues ledger: record the money in the roster's Payments tab (revenue reports read it). Null for
@@ -149,6 +170,7 @@ export async function POST(req: Request): Promise<NextResponse> {
     }
   } catch (e) {
     console.error('paypal ipn: processPayment threw', { txnId: ipn.txnId, error: e instanceof Error ? e.message : String(e) })
+    await logPaymentEvent(ipn, 'error')
   }
 
   return NextResponse.json({ ok: true }, { status: 200 })

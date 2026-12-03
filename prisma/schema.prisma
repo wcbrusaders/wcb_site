@@ -403,6 +403,22 @@ model Artifact {
 // (email/amount/name) without re-deriving it; `candidateRows` is a
 // comma-joined list of the sheet row numbers the matcher flagged as possible
 // matches. `resolvedAt` null = still awaiting board action.
+// Every membership-dues PayPal IPN the site receives (one row per PayPal txn), with what happened to
+// it — so the board can see payments that did NOT apply (wrong amount, review, error, refund) instead of
+// them only living in server logs. Written fail-soft by the PayPal webhook.
+model PaymentEvent {
+  id         String   @id @default(cuid())
+  txnId      String   @unique
+  createdAt  DateTime @default(now())
+  amount     Float
+  fee        Float    @default(0)
+  payerName  String?
+  payerEmail String?
+  outcome    String   // renewed | new | reactivated | review | skipped-tier | error | not-processed:<status>
+
+  @@index([createdAt])
+}
+
 model PendingMatch {
   id            String    @id @default(cuid())
   txnId         String    @unique
