@@ -12,7 +12,7 @@
 // sending an amount LOCKS the payment to it (the donor can't change it) — the
 // opposite of what we want. Omitting it opens PayPal with an editable amount
 // box so the donor pays whatever they like; the "suggested $15" nudge lives in
-// the on-page copy (CompetitionCard), not the URL.
+// the on-page copy (comps ChipInPanel), not the URL.
 export function buildDonateUrl(opts: {
   merchantId: string
   compId: string

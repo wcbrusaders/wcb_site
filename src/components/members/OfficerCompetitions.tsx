@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import type { OfficerCompView } from '@/lib/competitions'
 import { channelBadge, humanDate } from '@/lib/comp-format'
 import { SectionLabel, StatTile, Avatar, MiniBar, CountdownChip, MedalBadge } from '@/components/ui'
@@ -10,7 +11,7 @@ const OTHER = '#5a5a5a'
 export function OfficerCompetitions({ comps }: { comps: OfficerCompView[] }) {
   if (comps.length === 0) return null
   return (
-    <section className="mt-12">
+    <section>
       <SectionLabel icon="🚚">Club shipping · officers</SectionLabel>
       <div className="space-y-4">
         {comps.map((c) => {
@@ -18,7 +19,7 @@ export function OfficerCompetitions({ comps }: { comps: OfficerCompView[] }) {
           return (
             <div key={c.id} className="rounded-2xl border border-[#2c2c2c] p-4 md:p-5 bg-[linear-gradient(#1c1c1c,#161616)]">
               <div className="flex items-start justify-between gap-3 flex-wrap">
-                <p className="font-semibold leading-snug break-words min-w-0">{c.name}</p>
+                <Link href={`/members/competitions/${c.id}`} className="font-semibold leading-snug break-words min-w-0 hover:text-accent">{c.name} →</Link>
                 <CountdownChip label={`Arrives ${humanDate(c.shippingDeadline)}`} date={c.shippingDeadline} />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-[10rem_1fr] gap-3 md:gap-4 mt-3 items-start">

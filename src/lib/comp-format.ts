@@ -151,3 +151,126 @@ export function groupByYear<T>(items: T[], dateOf: (t: T) => Date | string): { y
   }
   return groups.sort((a, b) => b.year - a.year)
 }
+
+// ── nextAction — the ONE thing this member should do (or watch for) next on a comp ──────
+// Drives the tile countdown ring + CTA and the detail-page hero. Pure: pass a fixed `now`.
+// Dates may be Date or ISO string (RSC boundary). Priority order (first match wins):
+//   1 register        not entered, registration open           → "Register by {reg}"    CTA Add my beer
+//   2 finish-register entered, some entry unregistered, reg open → "Finish registering by {reg}" CTA Mark registered
+//   3 bottle          a club-ship entry unbottled, club box not
+//                     shipped, deliver-by today or ahead         → "Bottle & drop off by {deliverBy}"
+//   4 arrives         beer-arrives-by deadline today or ahead     → "Beer arrives by {ship}"
+//   5 awards          awards date today or ahead                  → "Awards {date}"
+//   6 add-result      results open, one of my entries has no result/score → "Add your result"
+//   7 awards-tbd      no awards date set yet                      → "Awards TBD"
+//   8 done
+export type NextActionKind = 'register' | 'finish-register' | 'bottle' | 'arrives' | 'awards' | 'add-result' | 'awards-tbd' | 'done'
+export interface NextAction {
+  kind: NextActionKind
+  /** Full one-line label, e.g. "Register by Sep 10". */
+  label: string
+  /** The label without its date (tiles render the date separately, bold): "Register by". */
+  verb: string
+  date: Date | string | null
+  /** primary = solid accent button; secondary = accent outline. */
+  cta: { label: string; href: string; variant: 'primary' | 'secondary' } | null
+}
+type D = Date | string
+export function nextAction(
+  comp: { id: string; registrationDeadline: D; shippingDeadline: D; resultsDate?: D | null; deliverByDate?: D | null; shippedAt?: D | null },
+  myEntries: { channel: string; registered: boolean; bottled: boolean; result: string | null; score?: number | null }[],
+  now: Date = new Date(),
+): NextAction {
+  const href = `/members/competitions/${comp.id}#your-beers`
+  const regOpen = daysUntil(comp.registrationDeadline, now) >= 0
+  const deliverBy = comp.deliverByDate ?? new Date(new Date(comp.shippingDeadline).getTime() - 7 * DAY)
+  const awards = comp.resultsDate ?? null
+  const dated = (kind: NextActionKind, verb: string, date: D, cta: NextAction['cta'] = null): NextAction =>
+    ({ kind, label: `${verb} ${humanDate(date)}`, verb, date, cta })
+  const undated = (kind: NextActionKind, label: string, cta: NextAction['cta'] = null): NextAction =>
+    ({ kind, label, verb: label, date: null, cta })
+
+  if (myEntries.length === 0 && regOpen)
+    return dated('register', 'Register by', comp.registrationDeadline, { label: 'Add my beer →', href, variant: 'primary' })
+  if (regOpen && myEntries.some((e) => !e.registered))
+    return dated('finish-register', 'Finish registering by', comp.registrationDeadline, { label: '📝 Mark registered', href, variant: 'secondary' })
+  if (!comp.shippedAt && daysUntil(deliverBy, now) >= 0 && myEntries.some((e) => e.channel === 'club_ship' && !e.bottled))
+    return dated('bottle', 'Bottle & drop off by', deliverBy, { label: '🍾 Mark bottled', href, variant: 'secondary' })
+  if (daysUntil(comp.shippingDeadline, now) >= 0)
+    return dated('arrives', 'Beer arrives by', comp.shippingDeadline)
+  if (awards != null && daysUntil(awards, now) >= 0)
+    return dated('awards', 'Awards', awards)
+  // Shipping deadline has passed here, so results are open (same rule as resultsOpen()).
+  if (myEntries.some((e) => e.result == null && e.score == null))
+    return undated('add-result', 'Add your result', { label: '🏅 Add result', href, variant: 'primary' })
+  if (awards == null) return undated('awards-tbd', 'Awards TBD')
+  return undated('done', 'Done')
+}
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+/** "Fri, Jan 10" (UTC, like humanDate). */
+export function dayDate(date: Date | string | number | null): string {
+  if (date == null) return '—'
+  const d = new Date(date)
+  if (isNaN(d.getTime())) return '—'
+  return `${WEEKDAYS[d.getUTCDay()]}, ${humanDate(d)}`
+}
+
+/** Short caption under a countdown number ("4 days · to register"). */
+export const NEXT_CAPTION: Record<NextActionKind, string> = {
+  register: 'to register', 'finish-register': 'to register', bottle: 'to drop off',
+  arrives: 'beer arrives', awards: 'awards', 'add-result': 'add result', 'awards-tbd': 'awards TBD', done: 'all done',
+}
+
+// ── Club medal wall (Results tab) ─────────────────────────────────────────────
+const PODIUM_ORDER = ['bos', 'gold', 'silver', 'bronze']
+export type MedalLeader = { memberId: string; name: string | null; medals: string[] }
+export function clubMedalStats(
+  comps: { id: string; allEntries: { memberId: string; memberName: string | null; result: string | null }[] }[],
+): { medals: number; golds: number; compsEntered: number; leaders: MedalLeader[] } {
+  const seen = new Set<string>()
+  const byMember = new Map<string, MedalLeader>()
+  let medals = 0, golds = 0, compsEntered = 0
+  for (const c of comps) {
+    if (seen.has(c.id)) continue
+    seen.add(c.id)
+    if (c.allEntries.length > 0) compsEntered++
+    for (const e of c.allEntries) {
+      if (!isMedal(e.result)) continue
+      medals++
+      if (e.result === 'gold') golds++
+      const m = byMember.get(e.memberId) ?? { memberId: e.memberId, name: e.memberName, medals: [] }
+      m.medals.push(e.result!)
+      byMember.set(e.memberId, m)
+    }
+  }
+  const rank = (r: string) => PODIUM_ORDER.indexOf(r)
+  const leaders = [...byMember.values()]
+    .map((m) => ({ ...m, medals: [...m.medals].sort((a, b) => rank(a) - rank(b)) }))
+    .sort((a, b) => b.medals.length - a.medals.length
+      || b.medals.filter((r) => r === 'bos' || r === 'gold').length - a.medals.filter((r) => r === 'bos' || r === 'gold').length
+      || (a.name ?? '').localeCompare(b.name ?? ''))
+  return { medals, golds, compsEntered, leaders }
+}
+
+// ── "Re-enter one of yours" chips for the Add-a-beer flow ────────────────────
+export type PastBeerChip = { beerName: string; style: string; medal: string | null }
+const BEST_ORDER = ['bos', 'gold', 'silver', 'bronze']
+/**
+ * Distinct past beers (case/space-insensitive name+style), in input order — pass entries
+ * newest first (listMyEntries order) — capped at `max`. `medal` = the best podium result that
+ * beer ever earned (bos > gold > silver > bronze), else null.
+ */
+export function pastBeerChips(entries: { beerName: string; style: string; result: string | null }[], max = 8): PastBeerChip[] {
+  const norm = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase()
+  const byKey = new Map<string, PastBeerChip>()
+  for (const e of entries) {
+    if (!e.beerName?.trim() || !e.style?.trim()) continue
+    const key = `${norm(e.beerName)}|${norm(e.style)}`
+    const medal = BEST_ORDER.includes(e.result ?? '') ? e.result : null
+    const cur = byKey.get(key)
+    if (!cur) { byKey.set(key, { beerName: e.beerName.trim(), style: e.style.trim(), medal }); continue }
+    if (medal && (cur.medal == null || BEST_ORDER.indexOf(medal) < BEST_ORDER.indexOf(cur.medal))) cur.medal = medal
+  }
+  return [...byKey.values()].slice(0, max)
+}

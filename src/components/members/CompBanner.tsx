@@ -39,7 +39,7 @@ export function CompBanner({ comps, items, now }: { comps: ComingUpComp[]; items
         {rows.map((c) => {
           const todos = byComp.get(c.id) ?? []
           return (
-            <Link key={c.id} href="/members/competitions"
+            <Link key={c.id} href={`/members/competitions/${c.id}`}
               className="group block rounded-2xl border border-[#2c2c2c] p-4 bg-[linear-gradient(#1c1c1c,#161616)] transition-all hover:-translate-y-0.5 hover:border-accent/40 min-w-0">
               <div className="flex items-center gap-2 min-w-0">
                 <span aria-hidden className="text-lg">🏆</span>
