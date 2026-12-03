@@ -6,6 +6,7 @@ import { addShipmentAction, editShipmentAction, deleteShipmentAction } from '@/a
 import { Button, Field, Input } from '@/components/ui'
 import { PANEL, EYEBROW } from './shared'
 import { useRun } from './useRun'
+import { WhalepodLine } from './WhalepodLine'
 
 // "Getting it there": my deliver-by nudge (club-ship entrants, until the club box ships), the
 // club-shipment status + bottled progress, and the package list (board can add/edit/remove).
@@ -81,6 +82,11 @@ export function ShippingPanel({ comp, viewerIsBoard }: { comp: MemberCompView; v
             </div>
             <p className="text-xs text-foreground/55 mt-1.5 tabular-nums">🍾 {clubBottled} of {clubAll.length} club-ship beers bottled</p>
           </div>
+        )}
+
+        {/* Officers: which WhalePod cases this shipment needs (club-ship entries × bottles each). */}
+        {viewerIsBoard && clubAll.length > 0 && !comp.shippedAt && (
+          <WhalepodLine bottles={clubAll.length * comp.bottlesRequired} className="mt-3" />
         )}
 
         {hasShipments && (

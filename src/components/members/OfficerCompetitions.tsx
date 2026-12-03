@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import type { OfficerCompView } from '@/lib/competitions'
 import { channelBadge, humanDate, compTitle } from '@/lib/comp-format'
+import { WhalepodLine } from '@/components/members/comps/WhalepodLine'
 import { SectionLabel, StatTile, Avatar, MiniBar, CountdownChip, MedalBadge } from '@/components/ui'
 
 const CLUB = '#ff9500'
@@ -23,7 +24,10 @@ export function OfficerCompetitions({ comps }: { comps: OfficerCompView[] }) {
                 <CountdownChip label={`Arrives ${humanDate(c.shippingDeadline)}`} date={c.shippingDeadline} />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-[10rem_1fr] gap-3 md:gap-4 mt-3 items-start">
-                <StatTile label="To pack" value={c.podTotal} icon="🍾" sub={`🚚 ${clubEntries} × 🍾 ${c.bottlesRequired}`} />
+                <div className="space-y-2">
+                  <StatTile label="To pack" value={c.podTotal} icon="🍾" sub={`🚚 ${clubEntries} × 🍾 ${c.bottlesRequired}`} />
+                  <WhalepodLine bottles={c.podTotal} />
+                </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-3 text-[10px] uppercase tracking-wide text-foreground/45 mb-2 flex-wrap">
                     <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full" style={{ background: CLUB }} />Club-ship</span>

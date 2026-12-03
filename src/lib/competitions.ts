@@ -2,6 +2,7 @@ import { prisma } from '@/lib/db'
 import { registerTracking as realRegisterTracking, UPS_CARRIER } from '@/lib/shipping/seventeentrack'
 import { RESULTS } from '@/components/ui/Visual'
 import type { FoundMedalView } from '@/lib/found-medals'
+import { planWhalepods, formatPlan } from './whalepods'
 
 export type EntryChannel = 'club_ship' | 'self_ship' | 'dropoff'
 export type DeliveryStatus = 'in_transit' | 'delivered' | 'exception'
@@ -299,7 +300,7 @@ export function computeBannerItems(comps: OfficerCompView[], memberId: string, i
     if (isBoard && c.podTotal > 0 && !c.shippedAt) {
       const ship = daysAway(c.shippingDeadline)
       if (ship >= 0 && ship <= BANNER_WINDOW_DAYS)
-        items.push({ competitionId: c.id, competitionName: c.name, kind: 'ship', date: c.shippingDeadline, daysAway: ship, detail: `${c.entries.filter((e) => e.channel === 'club_ship').length} club-ship entries · ~${c.podTotal} bottles` })
+        items.push({ competitionId: c.id, competitionName: c.name, kind: 'ship', date: c.shippingDeadline, daysAway: ship, detail: `${c.entries.filter((e) => e.channel === 'club_ship').length} club-ship entries · ~${c.podTotal} bottles · 📦 ${formatPlan(planWhalepods(c.podTotal))}` })
     }
   }
   return items.sort((a, b) => a.daysAway - b.daysAway)
