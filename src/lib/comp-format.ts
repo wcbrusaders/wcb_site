@@ -191,7 +191,7 @@ export function nextAction(
     ({ kind, label, verb: label, date: null, cta })
 
   if (myEntries.length === 0 && regOpen)
-    return dated('register', 'Register by', comp.registrationDeadline, { label: 'Add my beer →', href, variant: 'primary' })
+    return dated('register', 'Register by', comp.registrationDeadline, { label: 'Add my beer →', href: `/members/competitions/${comp.id}#add-beer`, variant: 'primary' })
   if (regOpen && myEntries.some((e) => !e.registered))
     return dated('finish-register', 'Finish registering by', comp.registrationDeadline, { label: '📝 Mark registered', href, variant: 'secondary' })
   if (!comp.shippedAt && daysUntil(deliverBy, now) >= 0 && myEntries.some((e) => e.channel === 'club_ship' && !e.bottled))

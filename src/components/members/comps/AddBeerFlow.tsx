@@ -1,5 +1,5 @@
 'use client'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { EntryChannel } from '@/lib/competitions'
 import type { PastBeerChip } from '@/lib/comp-format'
 import { addEntryAction } from '@/app/members/_actions/competition-actions'
@@ -34,13 +34,31 @@ export function AddBeerFlow({ compId, homepageUrl, pastBeers, pending, run }: {
 }) {
   const [open, setOpen] = useState(false)
   const [d, setD] = useState(EMPTY)
+
+  // "Add my beer →" CTAs link to #add-beer: open the flow on arrival (cross-page nav) and on
+  // same-page clicks (Next <Link> uses pushState, which fires no hashchange).
+  useEffect(() => {
+    const reveal = () => {
+      setOpen(true)
+      requestAnimationFrame(() => document.getElementById('add-beer')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+    }
+    if (window.location.hash === '#add-beer') reveal()
+    const onClick = (e: MouseEvent) => {
+      const a = (e.target as Element | null)?.closest?.('a[href$="#add-beer"]')
+      if (a) reveal()
+    }
+    const onHash = () => { if (window.location.hash === '#add-beer') reveal() }
+    window.addEventListener('hashchange', onHash)
+    document.addEventListener('click', onClick)
+    return () => { window.removeEventListener('hashchange', onHash); document.removeEventListener('click', onClick) }
+  }, [])
   const ch = CHANNELS.find((c) => c.v === d.channel)!
   const ready = !!d.beerName.trim() && !!d.style.trim()
 
   if (!open) {
     return (
-      <button type="button" disabled={pending} onClick={() => setOpen(true)}
-        className="mt-3 w-full rounded-2xl border-2 border-dashed border-accent/60 py-4 text-accent font-semibold hover:bg-accent/[0.06] transition-colors disabled:opacity-50">
+      <button id="add-beer" type="button" disabled={pending} onClick={() => setOpen(true)}
+        className="scroll-mt-24 mt-3 w-full rounded-2xl border-2 border-dashed border-accent/60 py-4 text-accent font-semibold hover:bg-accent/[0.06] transition-colors disabled:opacity-50">
         🍺 + Add a beer
       </button>
     )
@@ -48,7 +66,7 @@ export function AddBeerFlow({ compId, homepageUrl, pastBeers, pending, run }: {
 
   const close = () => { setOpen(false); setD(EMPTY) }
   return (
-    <div className="mt-3 rounded-2xl border border-[#2c2c2c] bg-[linear-gradient(#1c1c1c,#161616)] p-4">
+    <div id="add-beer" className="scroll-mt-24 mt-3 rounded-2xl border border-[#2c2c2c] bg-[linear-gradient(#1c1c1c,#161616)] p-4">
       {/* Live preview */}
       <div className="rounded-2xl border-2 border-accent/60 bg-accent/[0.05] p-4" aria-live="polite">
         <p className="text-[10px] font-semibold uppercase tracking-widest text-accent">Preview</p>

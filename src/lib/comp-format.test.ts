@@ -151,7 +151,7 @@ describe('nextAction', () => {
   const PAST = { registrationDeadline: plus(-60), shippingDeadline: plus(-30), deliverByDate: plus(-37), resultsDate: plus(-5) }
 
   test('1 not entered + registration open: Register by {reg}, CTA Add my beer', () => {
-    expect(nextAction(C(), [], NOW)).toEqual({ kind: 'register', label: 'Register by Sep 10', verb: 'Register by', date: plus(9), cta: { label: 'Add my beer →', href: HREF, variant: 'primary' } })
+    expect(nextAction(C(), [], NOW)).toEqual({ kind: 'register', label: 'Register by Sep 10', verb: 'Register by', date: plus(9), cta: { label: 'Add my beer →', href: '/members/competitions/c1#add-beer', variant: 'primary' } })
   })
   test('1 registration closing today still counts as open', () => {
     expect(nextAction(C({ registrationDeadline: plus(0) }), [], NOW).kind).toBe('register')
