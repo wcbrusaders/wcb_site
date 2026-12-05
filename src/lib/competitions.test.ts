@@ -686,6 +686,19 @@ describe('editEntry allowlist + results', () => {
     expect(entries[0]).toMatchObject({ beerName: 'Hazy', result: 'bos' })
   })
 
+  test('shipping method: owner and board may switch an entry between club/self/drop-off; others may not', async () => {
+    const { entries, d } = setup()
+    expect(await editEntry('e1', { channel: 'self_ship' }, 'm1', { db: d, now: BEFORE })).toEqual({ ok: true })
+    expect(entries[0]).toMatchObject({ channel: 'self_ship' })
+    const board = { memberId: 'b1', isBoard: true }
+    expect(await editEntry('e1', { channel: 'club_ship' }, board, { db: d, now: BEFORE })).toEqual({ ok: true })
+    expect(entries[0]).toMatchObject({ channel: 'club_ship', memberId: 'm1' })
+    // board still can't smuggle other fields alongside the channel
+    expect(await editEntry('e1', { channel: 'dropoff', beerName: 'X' }, board, { db: d, now: BEFORE })).toEqual({ ok: false, reason: 'forbidden' })
+    expect(await editEntry('e1', { channel: 'dropoff' }, { memberId: 'm2', isBoard: false }, { db: d, now: BEFORE })).toEqual({ ok: false, reason: 'forbidden' })
+    expect(entries[0]).toMatchObject({ channel: 'club_ship' })
+  })
+
   test('result/score surface on every entry view', async () => {
     const entries = [entry({ id: 'e1', memberId: 'm1', result: 'silver', score: 39 })]
     const comps = [comp({ resultsDate: new Date('2026-08-01T00:00:00Z') })]
