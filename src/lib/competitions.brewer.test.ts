@@ -146,6 +146,11 @@ describe('partner may tick Registered/Bottled and delete; nothing else', () => {
     expect(await editEntry('e1', { registered: true, beerName: 'Renamed' }, { memberId: 'a', isBoard: false }, { db })).toEqual({ ok: false, reason: 'forbidden' })
     expect(await editEntry('e1', { registered: true }, { memberId: 'c', isBoard: false }, { db })).toEqual({ ok: false, reason: 'forbidden' })
   })
+  test('partner may also switch the shipping method; a non-partner may not', async () => {
+    const { db } = fakeDb(all(), entries())
+    expect(await editEntry('e1', { channel: 'self_ship' }, { memberId: 'a', isBoard: false }, { db })).toEqual({ ok: true })
+    expect(await editEntry('e1', { channel: 'dropoff' }, { memberId: 'c', isBoard: false }, { db })).toEqual({ ok: false, reason: 'forbidden' })
+  })
   test('deleteEntry', async () => {
     expect(await deleteEntry('e1', 'c', { db: fakeDb(all(), entries()).db })).toEqual({ ok: false, reason: 'forbidden' })
     expect(await deleteEntry('e1', 'a', { db: fakeDb(all(), entries()).db })).toEqual({ ok: true })

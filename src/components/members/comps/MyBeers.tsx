@@ -6,6 +6,7 @@ import { EntryResultControl } from '@/components/members/EntryResultControl'
 import { Badge } from '@/components/ui'
 import { STYLE_COLOR } from './shared'
 import { AddBeerFlow } from './AddBeerFlow'
+import { ChannelPicker } from './ChannelPicker'
 import { useRun } from './useRun'
 
 type StepState = 'done' | 'next' | 'future'
@@ -83,6 +84,7 @@ export function MyBeers({ compId, homepageUrl, pastBeers, entries, partnerEntrie
                     <StepCell state={st(2)} icon={third.icon} label={third.label} />
                   </div>
                 )}
+                {!isPast && !(e.channel === 'club_ship' && shipped) && <ChannelPicker entryId={e.id} channel={e.channel} />}
                 {((mine && canReport) || e.result || e.score != null) && (
                   <div className="flex flex-wrap items-center gap-1.5 mt-3">
                     <EntryResultControl entryId={e.id} result={e.result} score={e.score} canEdit={mine && canReport} />

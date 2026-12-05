@@ -1,7 +1,8 @@
 import Link from 'next/link'
 import type { OfficerCompView } from '@/lib/competitions'
-import { channelBadge, humanDate, compTitle } from '@/lib/comp-format'
+import { humanDate, compTitle } from '@/lib/comp-format'
 import { WhalepodLine } from '@/components/members/comps/WhalepodLine'
+import { ChannelPicker } from '@/components/members/comps/ChannelPicker'
 import { SectionLabel, StatTile, Avatar, MiniBar, CountdownChip, MedalBadge } from '@/components/ui'
 
 const CLUB = '#ff9500'
@@ -68,7 +69,7 @@ export function OfficerCompetitions({ comps }: { comps: OfficerCompView[] }) {
                       <span className="text-foreground/50">{e.memberName ?? 'Unknown'}</span>
                       <span className="font-medium text-foreground">{e.beerName}</span>
                       <span className="text-xs text-foreground/45">{e.style}</span>
-                      <span className="text-xs">{e.channel === 'club_ship' ? '🚚' : e.channel === 'self_ship' ? '📮' : '📍'} {channelBadge(e.channel).label}</span>
+                      <ChannelPicker entryId={e.id} channel={e.channel} compact />
                       <span className={`text-xs ${e.registered ? 'text-[#86efac]' : 'text-foreground/40'}`}>{e.registered ? '✓ Registered' : '○ Not registered'}</span>
                       <MedalBadge result={e.result} score={e.score} />
                     </li>

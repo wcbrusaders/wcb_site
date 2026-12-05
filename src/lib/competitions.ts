@@ -589,7 +589,10 @@ export async function addEntryFor(
 
 const CHANNELS: readonly EntryChannel[] = ['club_ship', 'self_ship', 'dropoff']
 const RESULT_KEYS: readonly string[] = ['result', 'score']
-const PROGRESS_KEYS: readonly string[] = ['registered', 'bottled']
+// A Dual partner may tick these on the other's entry (and switch how the bottles get there).
+const PROGRESS_KEYS: readonly string[] = ['registered', 'bottled', 'channel']
+// The board may switch ANY entry's shipping method (e.g. a member hands their bottles to the club).
+const BOARD_ANY_KEYS: readonly string[] = [...RESULT_KEYS, 'channel']
 export const MAX_SCORE = 50
 
 /** True once a comp's beer-arrives-by (shipping) deadline has passed — results may be reported from then on. */
@@ -648,9 +651,9 @@ export async function editEntry(
   const e = await db.compEntry.findUnique({ where: { id: entryId } })
   if (!e) return { ok: false, reason: 'not_found' }
   const isOwner = e.memberId === memberId
-  const onlyResults = Object.keys(data).every((k) => RESULT_KEYS.includes(k))
+  const boardAllowed = Object.keys(data).every((k) => BOARD_ANY_KEYS.includes(k))
   const onlyProgress = Object.keys(data).every((k) => PROGRESS_KEYS.includes(k))
-  if (!isOwner && !(isBoard && onlyResults)) {
+  if (!isOwner && !(isBoard && boardAllowed)) {
     // A Dual partner may tick the partner's Registered / Bottled (nothing else).
     if (!(onlyProgress && await arePartners(db, memberId, e.memberId))) return { ok: false, reason: 'forbidden' }
   }
